@@ -432,6 +432,39 @@ def test_timeseries_query_unbounded_intervals(
     assert len(unbounded_query) == 40
 
 
+@freeze_time("2026-11-23T12:00:00Z")
+@pytest.mark.parametrize(
+    "temporal,with_offsets",
+    [
+        ("2026-11-20T00:00:00/..", "2026-11-20T00:00:00Z/.."),
+        (
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00",
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00Z",
+        ),
+        (
+            "2026-11-20T00:00:00/2026-11-23T00:00:00Z",
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00Z",
+        ),
+    ],
+)
+def test_timeseries_query_step_datetime_without_offset(
+    temporal: str, with_offsets: str
+) -> None:
+    """A datetime without a UTC offset is read as UTC, as CMR reads it (#356)."""
+
+    def steps(temporal: str) -> list[str]:
+        query = timeseries_cmr_query(
+            request=MagicMock(),
+            granule_search=GranuleSearch(collection_concept_id="C123"),
+            timeseries_params=TimeseriesParams(temporal=temporal, step="P1D"),
+        )
+        return [q.temporal for q in query]
+
+    result = steps(temporal)
+    assert result[0] == "2026-11-20T00:00:00+00:00/2026-11-20T23:59:59+00:00"
+    assert result == steps(with_offsets)
+
+
 def test_timeseries_mixed_datetime(
     xarray_query_params: Callable[..., dict[str, str]],
     arctic_bounds: tuple[float, float, float, float],
