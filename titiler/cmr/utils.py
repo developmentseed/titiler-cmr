@@ -74,7 +74,7 @@ def _parse_date(date: str) -> datetime:
 
     # CMR reads a datetime without a UTC offset as UTC; do the same so that
     # it can be compared with an offset-aware one, such as "now" for an open end
-    parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
 
 
 def parse_datetime(
