@@ -627,14 +627,10 @@ def test_timeseries_statistics_response_model_preserves_empty_interval(mn_geojso
 
 def test_combine_statistics_leaves_out_steps_without_granules():
     """/timeseries/statistics leaves out each step that has no granules.
-
-    /statistics answers such a step with 204 today, and with 200 and empty
-    statistics once titiler-cmr uses a titiler release that includes
-    developmentseed/titiler#1579. Keeping the empty answers would add an entry
-    without statistics for every step without granules, e.g., most days of a
-    daily series over a collection that revisits an area every few days. A step
-    whose granules have no valid pixels still has an entry for each band, so it
-    stays.
+    
+    A step without granules is excluded, whether /statistics returns a 204 or
+    a 200 with empty statistics. A step whose granules have no valid data still
+    has an entry for each band, and is retained. See developmentseed/titiler#1579
     """
     b1 = {"min": 0.1, "max": 0.9, "mean": 0.5, "count": 4.0}
     b1_no_valid_pixels = {"min": None, "max": None, "mean": None, "count": 0.0}
