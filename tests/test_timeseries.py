@@ -627,7 +627,7 @@ def test_timeseries_statistics_response_model_preserves_empty_interval(mn_geojso
 
 def test_combine_statistics_leaves_out_steps_without_granules():
     """/timeseries/statistics leaves out each step that has no granules.
-    
+
     A step without granules is excluded, whether /statistics returns a 204 or
     a 200 with empty statistics. A step whose granules have no valid data still
     has an entry for each band, and is retained. See developmentseed/titiler#1579
