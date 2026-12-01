@@ -124,6 +124,10 @@ cache-keys = [{ file = "pyproject.toml" }]
 #   exclude-newer-package = { <name> = false }
 #
 exclude-newer = "7 days"
+# 0.12.22 is the first uv that writes uv.lock in the format (`revision`) that
+# Dependabot's uv writes. An older uv rewrites the format whenever it changes
+# the lock.
+required-version = ">=0.12.22"
 
 [tool.coverage.run]
 branch = true
