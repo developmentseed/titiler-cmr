@@ -1836,11 +1836,11 @@ print(json.dumps(compatibility_response, indent=2))</div>
       "dtype": "float32",
       "min": -0.4000000059604645,
       "max": 0.4000000059604645,
-      "mean": 0.01697913371026516,
-      "p01": -0.3555545708537102,
-      "p05": -0.2255159616470337,
-      "p95": 0.26378947496414185,
-      "p99": 0.32400114059448243
+      "mean": 0.014530531130731106,
+      "p01": -0.359507817029953,
+      "p05": -0.24876292049884796,
+      "p95": 0.26419758796691895,
+      "p99": 0.3286575675010681
     },
     "SInice": {
       "shape": [
@@ -1856,12 +1856,12 @@ print(json.dumps(compatibility_response, indent=2))</div>
       "tileable": true,
       "dtype": "float32",
       "min": -0.3943014144897461,
-      "max": 0.3591545820236206,
-      "mean": -0.0006088184891268611,
-      "p01": -0.18734320774674415,
-      "p05": -0.10583153367042542,
-      "p95": 0.10030471347272396,
-      "p99": 0.1637996770441529
+      "max": 0.35976916551589966,
+      "mean": -0.0014255549758672714,
+      "p01": -0.18539415076375007,
+      "p05": -0.1073879599571228,
+      "p95": 0.0974765419960022,
+      "p99": 0.16229923889040918
     }
   },
   "dimensions": {
@@ -2076,7 +2076,7 @@ m</div>
             &lt;meta name="viewport" content="width=device-width,
                 initial-scale=1.0, maximum-scale=1.0, user-scalable=no" /&gt;
             &lt;style&gt;
-                #map_bef07b43a2ce7bde2a54e144108abe48 {
+                #map_fd18b6cd7f83d043d27517fbf8be644b {
                     position: relative;
                     width: 100.0%;
                     height: 100.0%;
@@ -2113,14 +2113,14 @@ m</div>
 &lt;body&gt;
     
     
-            &lt;div class="folium-map" id="map_bef07b43a2ce7bde2a54e144108abe48" &gt;&lt;/div&gt;
+            &lt;div class="folium-map" id="map_fd18b6cd7f83d043d27517fbf8be644b" &gt;&lt;/div&gt;
         
 &lt;/body&gt;
 &lt;script&gt;
     
     
-            var map_bef07b43a2ce7bde2a54e144108abe48 = L.map(
-                "map_bef07b43a2ce7bde2a54e144108abe48",
+            var map_fd18b6cd7f83d043d27517fbf8be644b = L.map(
+                "map_fd18b6cd7f83d043d27517fbf8be644b",
                 {
                     center: [72.0, -57.0],
                     crs: L.CRS.EPSG3857,
@@ -2137,7 +2137,7 @@ m</div>
 
         
     
-            var tile_layer_7befe1358418b3b436252257f53a8555 = L.tileLayer(
+            var tile_layer_a898ef8ed11c3f12a0b167dea3db7d0a = L.tileLayer(
                 "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                 {
   "minZoom": 0,
@@ -2154,10 +2154,10 @@ m</div>
             );
         
     
-            tile_layer_7befe1358418b3b436252257f53a8555.addTo(map_bef07b43a2ce7bde2a54e144108abe48);
+            tile_layer_a898ef8ed11c3f12a0b167dea3db7d0a.addTo(map_fd18b6cd7f83d043d27517fbf8be644b);
         
     
-            var tile_layer_99aea4bf785e1d8706891515c0086720 = L.tileLayer(
+            var tile_layer_d7d74c906c500b76a328a5ce186cacf6 = L.tileLayer(
                 "https://openveda.cloud/api/titiler-cmr/xarray/tiles/WebMercatorQuad/{z}/{x}/{y}?collection_concept_id=C1990404790-POCLOUD\u0026temporal=1992-01-16T18%3A00%3A00Z\u0026variables=SIeice\u0026rescale=-0.4%2C0.4\u0026colormap_name=rdbu\u0026tilesize=512",
                 {
   "minZoom": 0,
@@ -2174,26 +2174,26 @@ m</div>
             );
         
     
-            tile_layer_99aea4bf785e1d8706891515c0086720.addTo(map_bef07b43a2ce7bde2a54e144108abe48);
+            tile_layer_d7d74c906c500b76a328a5ce186cacf6.addTo(map_fd18b6cd7f83d043d27517fbf8be644b);
         
     
-            var layer_control_1bec477b0fea79e30847a15391c170f1_layers = {
+            var layer_control_eb0b36e55d1982dd8d589029738afc04_layers = {
                 base_layers : {
-                    "openstreetmap" : tile_layer_7befe1358418b3b436252257f53a8555,
+                    "openstreetmap" : tile_layer_a898ef8ed11c3f12a0b167dea3db7d0a,
                 },
                 overlays :  {
-                    "SIeice eastward velocity" : tile_layer_99aea4bf785e1d8706891515c0086720,
+                    "SIeice eastward velocity" : tile_layer_d7d74c906c500b76a328a5ce186cacf6,
                 },
             };
-            let layer_control_1bec477b0fea79e30847a15391c170f1 = L.control.layers(
-                layer_control_1bec477b0fea79e30847a15391c170f1_layers.base_layers,
-                layer_control_1bec477b0fea79e30847a15391c170f1_layers.overlays,
+            let layer_control_eb0b36e55d1982dd8d589029738afc04 = L.control.layers(
+                layer_control_eb0b36e55d1982dd8d589029738afc04_layers.base_layers,
+                layer_control_eb0b36e55d1982dd8d589029738afc04_layers.overlays,
                 {
   "position": "topright",
   "collapsed": true,
   "autoZIndex": true,
 }
-            ).addTo(map_bef07b43a2ce7bde2a54e144108abe48);
+            ).addTo(map_fd18b6cd7f83d043d27517fbf8be644b);
 
         
 &lt;/script&gt;
@@ -2534,7 +2534,7 @@ m</div>
             &lt;meta name="viewport" content="width=device-width,
                 initial-scale=1.0, maximum-scale=1.0, user-scalable=no" /&gt;
             &lt;style&gt;
-                #map_bc64a4a38fe52a479abc6760a97928ae {
+                #map_fa44f8869ef8f2ae9014c0c678a1c048 {
                     position: relative;
                     width: 100.0%;
                     height: 100.0%;
@@ -2571,14 +2571,14 @@ m</div>
 &lt;body&gt;
     
     
-            &lt;div class="folium-map" id="map_bc64a4a38fe52a479abc6760a97928ae" &gt;&lt;/div&gt;
+            &lt;div class="folium-map" id="map_fa44f8869ef8f2ae9014c0c678a1c048" &gt;&lt;/div&gt;
         
 &lt;/body&gt;
 &lt;script&gt;
     
     
-            var map_bc64a4a38fe52a479abc6760a97928ae = L.map(
-                "map_bc64a4a38fe52a479abc6760a97928ae",
+            var map_fa44f8869ef8f2ae9014c0c678a1c048 = L.map(
+                "map_fa44f8869ef8f2ae9014c0c678a1c048",
                 {
                     center: [72.0, -57.0],
                     crs: L.CRS.EPSG3857,
@@ -2595,7 +2595,7 @@ m</div>
 
         
     
-            var tile_layer_68b69e36aee6a874ffeb3205c56d362b = L.tileLayer(
+            var tile_layer_fa4ad34cec147b3797ce3bcab49bd476 = L.tileLayer(
                 "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
                 {
   "minZoom": 0,
@@ -2612,10 +2612,10 @@ m</div>
             );
         
     
-            tile_layer_68b69e36aee6a874ffeb3205c56d362b.addTo(map_bc64a4a38fe52a479abc6760a97928ae);
+            tile_layer_fa4ad34cec147b3797ce3bcab49bd476.addTo(map_fa44f8869ef8f2ae9014c0c678a1c048);
         
     
-            var tile_layer_c5cc1121b119ba2938f073a75b090a4e = L.tileLayer(
+            var tile_layer_1e9783328fcf47b2404d951edd098820 = L.tileLayer(
                 "https://openveda.cloud/api/titiler-cmr/xarray/tiles/WebMercatorQuad/{z}/{x}/{y}?collection_concept_id=C1990404790-POCLOUD\u0026temporal=1992-01-16T18%3A00%3A00Z\u0026variables=SInice\u0026rescale=-0.4%2C0.4\u0026colormap_name=rdbu\u0026tilesize=512",
                 {
   "minZoom": 0,
@@ -2632,26 +2632,26 @@ m</div>
             );
         
     
-            tile_layer_c5cc1121b119ba2938f073a75b090a4e.addTo(map_bc64a4a38fe52a479abc6760a97928ae);
+            tile_layer_1e9783328fcf47b2404d951edd098820.addTo(map_fa44f8869ef8f2ae9014c0c678a1c048);
         
     
-            var layer_control_9b00f2008ef442e1b77aa36d2132be21_layers = {
+            var layer_control_1293c4af359d32ee354913aaccda10ec_layers = {
                 base_layers : {
-                    "openstreetmap" : tile_layer_68b69e36aee6a874ffeb3205c56d362b,
+                    "openstreetmap" : tile_layer_fa4ad34cec147b3797ce3bcab49bd476,
                 },
                 overlays :  {
-                    "SInice northward velocity" : tile_layer_c5cc1121b119ba2938f073a75b090a4e,
+                    "SInice northward velocity" : tile_layer_1e9783328fcf47b2404d951edd098820,
                 },
             };
-            let layer_control_9b00f2008ef442e1b77aa36d2132be21 = L.control.layers(
-                layer_control_9b00f2008ef442e1b77aa36d2132be21_layers.base_layers,
-                layer_control_9b00f2008ef442e1b77aa36d2132be21_layers.overlays,
+            let layer_control_1293c4af359d32ee354913aaccda10ec = L.control.layers(
+                layer_control_1293c4af359d32ee354913aaccda10ec_layers.base_layers,
+                layer_control_1293c4af359d32ee354913aaccda10ec_layers.overlays,
                 {
   "position": "topright",
   "collapsed": true,
   "autoZIndex": true,
 }
-            ).addTo(map_bc64a4a38fe52a479abc6760a97928ae);
+            ).addTo(map_fa44f8869ef8f2ae9014c0c678a1c048);
 
         
 &lt;/script&gt;
