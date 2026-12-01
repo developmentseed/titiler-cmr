@@ -117,6 +117,13 @@ exclude = ["tests/", "**/.mypy_cache", "**/.DS_Store"]
 
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }]
+# Give a bad release time to be caught. This MUST match `cooldown` in
+# .github/dependabot.yml. It also holds back security fixes, so to take one
+# sooner, add an entry like this until the fix is old enough:
+#
+#   exclude-newer-package = { <name> = false }
+#
+exclude-newer = "7 days"
 
 [tool.coverage.run]
 branch = true

@@ -1,12 +1,16 @@
 version: 2
 updates:
+  # Dependabot updates only direct dependencies. refresh-lock.yml does the rest.
   - package-ecosystem: uv
+    # This MUST match `exclude-newer` in pyproject.toml.
     cooldown:
       default-days: 7
     directory: "/"
-    # Include indirect dependencies, which only uv.lock pins.
-    allow:
-      - dependency-type: "all"
+    # Remove this ignore once Dependabot skips an update it cannot resolve
+    # instead of failing the job (dependabot/dependabot-core#15603).
+    ignore:
+      # Ignored to stay in sync with aiobotocore via refresh-lock.yml.
+      - dependency-name: "boto3"
     schedule:
       interval: monthly
     groups:
