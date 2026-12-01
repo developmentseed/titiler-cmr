@@ -33,3 +33,11 @@ repos:
           - types-python-dateutil
           - types-requests
           - pydantic>=2.14.4
+
+  # Installs hadolint's release binary, so the hook needs neither Docker nor a
+  # system install.
+  - repo: https://github.com/AleksaC/hadolint-py
+    rev: v2.15.1
+    hooks:
+      - id: hadolint
+        exclude: \.dockerignore$

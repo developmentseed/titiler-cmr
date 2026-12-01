@@ -1,0 +1,8 @@
+# Rules the Dockerfiles break on purpose.
+ignored:
+  # Pinning each apt and dnf package breaks the build once the distribution
+  # drops that version.
+  - DL3008
+  - DL3041
+  # The Lambda image must be amd64, including when built on an arm64 host.
+  - DL3029
