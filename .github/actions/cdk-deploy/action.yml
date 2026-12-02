@@ -52,7 +52,10 @@ runs:
         AWS_DEFAULT_REGION: us-west-2
         SCRIPT_PATH: ${{ inputs.script_path }}
         ENV_AWS_SECRET_NAME: ${{ inputs.env_aws_secret_name }}
-      run: uv run --group deployment "${SCRIPT_PATH}" --secret-id "${ENV_AWS_SECRET_NAME}"
+      # uv run finds a script's project from the script's directory, so
+      # --project . keeps titiler-cmr's deployment group for a script_path
+      # that belongs to another project.
+      run: uv run --project . --group deployment "${SCRIPT_PATH}" --secret-id "${ENV_AWS_SECRET_NAME}"
 
     - name: CDK Synth
       shell: bash
