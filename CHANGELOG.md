@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.1.8](https://github.com/developmentseed/titiler-cmr/compare/v1.1.7...v1.1.8) (2026-12-02)
+
+
+### Bug Fixes
+
+* run the deploy env script in titiler-cmr's project ([#371](https://github.com/developmentseed/titiler-cmr/issues/371)) ([14a8e4b](https://github.com/developmentseed/titiler-cmr/commit/14a8e4b40bfc4d183f738170f86731148b3c9b76)), closes [#370](https://github.com/developmentseed/titiler-cmr/issues/370)
+
 ## [1.1.7](https://github.com/developmentseed/titiler-cmr/compare/v1.1.6...v1.1.7) (2026-12-01)
 
 
