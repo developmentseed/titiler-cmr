@@ -273,6 +273,8 @@ def test_timeseries_gif(
 
     assert response.status_code == 200
     assert response.headers["content-type"] == TimeseriesMediaType.gif
+    # The GIF is sent whole, not streamed line by line (#327).
+    assert response.headers["content-length"] == str(len(response.content))
     # Identical frames merge into one, so two frames show that the steps
     # returned different images.
     assert Image.open(io.BytesIO(response.content)).n_frames == 2
