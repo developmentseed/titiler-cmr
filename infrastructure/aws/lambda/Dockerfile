@@ -10,6 +10,9 @@ FROM --platform=linux/amd64 public.ecr.aws/lambda/python:${PYTHON_VERSION} AS la
 # ── Stage 1: build minimal GDAL from source ───────────────────────────────────
 FROM --platform=linux/amd64 public.ecr.aws/amazonlinux/amazonlinux:2023 AS gdal-builder
 
+# Fail the build when any command in a pipe fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 ARG GDAL_VERSION
 
 RUN dnf install -y \
@@ -46,6 +49,8 @@ RUN cmake \
     -DGDAL_ENABLE_DRIVER_VRT=ON \
     -DGDAL_ENABLE_DRIVER_PNG=ON \
     -DGDAL_ENABLE_DRIVER_JPEG=ON \
+    -DGDAL_ENABLE_DRIVER_WEBP=ON \
+    -DGDAL_ENABLE_DRIVER_JP2OPENJPEG=ON \
     -DGDAL_USE_CURL=ON \
     -DGDAL_USE_PROJ=ON \
     -DGDAL_USE_GEOS=ON \
@@ -61,12 +66,13 @@ RUN cmake \
     -DGDAL_USE_BLOSC=OFF \
     -DBUILD_TESTING=OFF \
     -DBUILD_APPS=OFF \
-    && cmake --build /tmp/gdal-build -j$(nproc) \
+    && cmake --build /tmp/gdal-build -j"$(nproc)" \
     && cmake --install /tmp/gdal-build
 
 
 # ── Stage 2: assemble Lambda package ──────────────────────────────────────────
 FROM --platform=linux/amd64 public.ecr.aws/lambda/python:${PYTHON_VERSION}
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 COPY --from=gdal-builder /opt/gdal /opt/gdal
 
@@ -138,6 +144,8 @@ COPY --from=lambda-base /usr/lib64/libcurl.so.4 /asset/libcurl.so.4
 # - libexpat: required by libgdal at runtime
 # - libgfortran/libquadmath: Fortran runtime for numpy's bundled lapack_lite
 #   (no OpenBLAS needed — numpy uses lapack_lite instead, saving ~42MB)
+# '$ORIGIN' stays in single quotes because the loader, not the shell, expands it.
+# hadolint ignore=SC2016
 RUN <<'EOF'
 set -e
 find /asset/rasterio -name '*.so*' -not -type l | xargs -I{} patchelf --set-rpath '$ORIGIN/../shared.libs' {}
@@ -162,6 +170,19 @@ cp -P \
     /asset/shared.libs/
 find /asset/shared.libs -name '*.so*' -not -type l | xargs -I{} patchelf --set-rpath '$ORIGIN' {}
 
+# Store each library once, under its soname, the name that binaries load it by.
+# Lambda rejects a bundle whose unzipped size exceeds 262,144,000 bytes, and
+# CDK's zip follows symlinks, storing a full copy of the file behind each one.
+# Every link that `cp -P` kept would add a copy (libgdal three times), needlessly
+# pushing the bundle toward that limit and leaving less room for new packages.
+for lib in /asset/shared.libs/*; do
+    [ -L "$lib" ] && continue
+    soname=$(patchelf --print-soname "$lib")
+    [ "$(basename "$lib")" = "$soname" ] || mv -f "$lib" "/asset/shared.libs/$soname"
+done
+
+find /asset/shared.libs -maxdepth 1 -type l -delete
+
 cp /usr/lib64/libexpat.so.1 /asset/
 find /usr/lib64 -maxdepth 1 \( -name 'libgfortran.so.5' -o -name 'libquadmath.so.0' \) \
     -exec cp -L {} /asset/ \;
@@ -169,12 +190,12 @@ EOF
 
 # Reduce package size: promote .pyc files alongside their .py sources, then
 # remove source files, caches, test directories, docs, and debug symbols.
+WORKDIR /asset
 RUN <<'EOF'
 set -e
-cd /asset
-find . -type f -name '*.pyc' | while read f; do
-    n=$(echo $f | sed 's/__pycache__\///' | sed 's/.cpython-[0-9]*//')
-    cp $f $n
+find . -type f -name '*.pyc' | while read -r f; do
+    n=$(echo "$f" | sed 's/__pycache__\///' | sed 's/.cpython-[0-9]*//')
+    cp "$f" "$n"
 done
 find . -type d -name '__pycache__' -print0 | xargs -0 rm -rf
 find . -type f -name '*.py'        -print0 | xargs -0 rm -f

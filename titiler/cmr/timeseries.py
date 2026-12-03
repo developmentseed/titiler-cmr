@@ -380,11 +380,16 @@ def _combine_statistics(
     responses: Sequence[HttpxResponse],
     datetime_strs: Sequence[str],
 ) -> dict[str, Any]:
-    """Map each datetime to the statistics parsed from its step's response."""
+    """Map each datetime to the statistics parsed from its step's response.
+
+    A step without granules is left out, whether /statistics answered it with 204
+    or with 200 and empty statistics.
+    """
     return {
-        datetime_str: response.json()["properties"]["statistics"]
+        datetime_str: stats
         for response, datetime_str in zip(responses, datetime_strs)
         if response.status_code == 200
+        and (stats := response.json()["properties"]["statistics"])
     }
 
 
@@ -489,11 +494,8 @@ def timeseries_cmr_query(  # noqa: C901
                 bounding_box=bbox_str,
             )
             for granule in get_granules(cmr_search, client=request.app.state.client):
-                rdt = (
-                    granule.temporal_extent.range_date_time
-                    if granule.temporal_extent
-                    else None
-                )
+                extent = granule.temporal_extent
+                rdt = extent.range_date_time if extent else None
                 if rdt and rdt.beginning_date_time:
                     g_start = datetime.fromisoformat(
                         rdt.beginning_date_time.replace("Z", "+00:00")
@@ -514,6 +516,13 @@ def timeseries_cmr_query(  # noqa: C901
                     if not start <= midpoint <= search_end:
                         continue
                     temporal_params.append(midpoint.isoformat())
+                elif extent and extent.single_date_time:
+                    # a granule without a RangeDateTime gives its time as a
+                    # SingleDateTime (e.g. ASTER AST14DEM)
+                    single = datetime.fromisoformat(
+                        extent.single_date_time.replace("Z", "+00:00")
+                    )
+                    temporal_params.append(single.isoformat())
 
         else:
             raise HTTPException(

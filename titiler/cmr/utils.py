@@ -7,7 +7,7 @@ Code from titiler.pgstac, MIT License.
 import logging
 import time
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 import rasterio.features
@@ -68,9 +68,13 @@ def retry(
 
 def _parse_date(date: str) -> datetime:
     try:
-        return _parse_datetime(date)
+        parsed = _parse_datetime(date)
     except Exception as e:
         raise InvalidDatetime(f"Invalid datetime {date}") from e
+
+    # CMR reads a datetime without a UTC offset as UTC; do the same so that
+    # it can be compared with an offset-aware one, such as "now" for an open end
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
 
 
 def parse_datetime(

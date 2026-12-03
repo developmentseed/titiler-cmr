@@ -26,6 +26,7 @@ from titiler.cmr.query import CMR_GRANULE_SEARCH_API
 from titiler.cmr.timeseries import (
     TemporalMode,
     TimeseriesParams,
+    _combine_statistics,
     _timestep_request,
     build_request_urls,
     generate_datetime_ranges,
@@ -394,6 +395,46 @@ def test_timeseries_query_no_step_keeps_steps_within_temporal() -> None:
     ]
 
 
+def test_timeseries_query_no_step_single_date_time() -> None:
+    """A granule that gives its time as a SingleDateTime adds a step."""
+    times = [
+        "2020-02-14T19:07:31.93400Z",
+        "2020-02-21T19:13:50.24900Z",
+        "2020-02-28T19:19:54.54100Z",
+    ]
+    items = [
+        {
+            "meta": {
+                "concept-id": f"G{i}-LPCLOUD",
+                "native-id": f"AST14DEM_{i}",
+                "collection-concept-id": "C3306855744-LPCLOUD",
+            },
+            "umm": {"TemporalExtent": {"SingleDateTime": time}},
+        }
+        for i, time in enumerate(times)
+    ]
+    app = Starlette()
+    app.state.client = Client(
+        transport=MockTransport(
+            lambda _: Response(200, json={"hits": len(items), "items": items})
+        )
+    )
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C3306855744-LPCLOUD"),
+        timeseries_params=TimeseriesParams(
+            temporal="2020-02-01T00:00:00Z/2020-02-29T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2020-02-14T19:07:31.934000+00:00/2020-02-14T19:07:31.934000+00:00",
+        "2020-02-21T19:13:50.249000+00:00/2020-02-21T19:13:50.249000+00:00",
+        "2020-02-28T19:19:54.541000+00:00/2020-02-28T19:19:54.541000+00:00",
+    ]
+
+
 @pytest.mark.vcr
 def test_timeseries_query_no_step(
     xarray_query_params: Callable[..., dict[str, str]],
@@ -483,6 +524,39 @@ def test_timeseries_query_unbounded_intervals(
     )
 
     assert len(unbounded_query) == 40
+
+
+@freeze_time("2026-11-23T12:00:00Z")
+@pytest.mark.parametrize(
+    "temporal,with_offsets",
+    [
+        ("2026-11-20T00:00:00/..", "2026-11-20T00:00:00Z/.."),
+        (
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00",
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00Z",
+        ),
+        (
+            "2026-11-20T00:00:00/2026-11-23T00:00:00Z",
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00Z",
+        ),
+    ],
+)
+def test_timeseries_query_step_datetime_without_offset(
+    temporal: str, with_offsets: str
+) -> None:
+    """A datetime without a UTC offset is read as UTC, as CMR reads it (#356)."""
+
+    def steps(temporal: str) -> list[str]:
+        query = timeseries_cmr_query(
+            request=MagicMock(),
+            granule_search=GranuleSearch(collection_concept_id="C123"),
+            timeseries_params=TimeseriesParams(temporal=temporal, step="P1D"),
+        )
+        return [q.temporal for q in query]
+
+    result = steps(temporal)
+    assert result[0] == "2026-11-20T00:00:00+00:00/2026-11-20T23:59:59+00:00"
+    assert result == steps(with_offsets)
 
 
 def test_timeseries_mixed_datetime(
@@ -675,6 +749,36 @@ def test_timeseries_statistics_response_model_preserves_empty_interval(mn_geojso
     )
 
     assert output["properties"]["statistics"][interval] == sub_response
+
+
+def test_combine_statistics_leaves_out_steps_without_granules():
+    """/timeseries/statistics leaves out each step that has no granules.
+
+    A step without granules is excluded, whether /statistics returns a 204 or
+    a 200 with empty statistics. A step whose granules have no valid data still
+    has an entry for each band, and is retained. See developmentseed/titiler#1579
+    """
+    b1 = {"min": 0.1, "max": 0.9, "mean": 0.5, "count": 4.0}
+    b1_no_valid_pixels = {"min": None, "max": None, "mean": None, "count": 0.0}
+    responses = [
+        Response(200, json={"properties": {"statistics": {"b1": b1}}}),
+        Response(204),
+        Response(200, json={"properties": {"statistics": {}}}),
+        Response(200, json={"properties": {"statistics": {"b1": b1_no_valid_pixels}}}),
+    ]
+    datetime_strs = [
+        "2024-07-13T00:00:00+00:00/2024-07-13T23:59:59+00:00",
+        "2024-07-14T00:00:00+00:00/2024-07-14T23:59:59+00:00",
+        "2024-07-15T00:00:00+00:00/2024-07-15T23:59:59+00:00",
+        "2024-07-16T00:00:00+00:00/2024-07-16T23:59:59+00:00",
+    ]
+
+    assert _combine_statistics(responses, datetime_strs) == {
+        "2024-07-13T00:00:00+00:00/2024-07-13T23:59:59+00:00": {"b1": b1},
+        "2024-07-16T00:00:00+00:00/2024-07-16T23:59:59+00:00": {
+            "b1": b1_no_valid_pixels
+        },
+    }
 
 
 @pytest.mark.asyncio

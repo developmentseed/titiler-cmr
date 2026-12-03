@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.1.8](https://github.com/developmentseed/titiler-cmr/compare/v1.1.7...v1.1.8) (2026-12-02)
+
+
+### Bug Fixes
+
+* run the deploy env script in titiler-cmr's project ([#371](https://github.com/developmentseed/titiler-cmr/issues/371)) ([14a8e4b](https://github.com/developmentseed/titiler-cmr/commit/14a8e4b40bfc4d183f738170f86731148b3c9b76)), closes [#370](https://github.com/developmentseed/titiler-cmr/issues/370)
+
+## [1.1.7](https://github.com/developmentseed/titiler-cmr/compare/v1.1.6...v1.1.7) (2026-12-01)
+
+
+### Bug Fixes
+
+* add no-step timeseries steps for SingleDateTime granules ([#351](https://github.com/developmentseed/titiler-cmr/issues/351)) ([d41a32e](https://github.com/developmentseed/titiler-cmr/commit/d41a32e007c53da41adf66c9b7a02922c6f93299)), closes [#336](https://github.com/developmentseed/titiler-cmr/issues/336)
+* encode WebP and JPEG 2000 tiles on Lambda ([#346](https://github.com/developmentseed/titiler-cmr/issues/346)) ([13e7d52](https://github.com/developmentseed/titiler-cmr/commit/13e7d521f9159b70f949b6e79c05fb379b096cfe)), closes [#343](https://github.com/developmentseed/titiler-cmr/issues/343)
+* keep the synthesized template out of deploy logs ([#360](https://github.com/developmentseed/titiler-cmr/issues/360)) ([98065dd](https://github.com/developmentseed/titiler-cmr/commit/98065ddc3bad3d95fcf620392bd11caa8b5eb9a6))
+* leave out empty steps in timeseries statistics ([#347](https://github.com/developmentseed/titiler-cmr/issues/347)) ([bac5632](https://github.com/developmentseed/titiler-cmr/commit/bac563222722b60e32fd76ac8ca1b784f04c4de4))
+* move sync code in async endpoints off of the event loop ([#326](https://github.com/developmentseed/titiler-cmr/issues/326)) ([c49850c](https://github.com/developmentseed/titiler-cmr/commit/c49850cd88b721a4c79b74e3afa169c626740e92))
+* read a temporal datetime without a UTC offset as UTC ([#357](https://github.com/developmentseed/titiler-cmr/issues/357)) ([6a1553f](https://github.com/developmentseed/titiler-cmr/commit/6a1553f0a48161ec44340371e766e5408462c2d0))
+* skip the dataset cache write when the cache is disabled ([#329](https://github.com/developmentseed/titiler-cmr/issues/329)) ([a12b9fd](https://github.com/developmentseed/titiler-cmr/commit/a12b9fd5657cc93c75a7078a0d19ad9d9099cb74))
+
 ## [1.1.6](https://github.com/developmentseed/titiler-cmr/compare/v1.1.5...v1.1.6) (2026-11-18)
 
 
