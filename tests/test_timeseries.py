@@ -395,6 +395,50 @@ def test_timeseries_query_no_step_keeps_steps_within_temporal() -> None:
     ]
 
 
+def test_timeseries_query_no_step_keeps_granule_covering_temporal() -> None:
+    """Without step, a range inside one granule keeps that granule's step.
+
+    The monthly granule's midpoint (January 16) is outside the range, but the
+    granule is the range's only data, so dropping its step would return an empty
+    timeseries.
+    """
+    items = [
+        {
+            "meta": {
+                "concept-id": "G1-TEST",
+                "native-id": "granule-1",
+                "collection-concept-id": "C123",
+            },
+            "umm": {
+                "TemporalExtent": {
+                    "RangeDateTime": {
+                        "BeginningDateTime": "2024-01-01T00:00:00Z",
+                        "EndingDateTime": "2024-01-31T23:00:00Z",
+                    }
+                }
+            },
+        }
+    ]
+
+    def cmr(request):
+        return Response(200, json={"hits": len(items), "items": items})
+
+    app = Starlette()
+    app.state.client = Client(transport=MockTransport(cmr))
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C123"),
+        timeseries_params=TimeseriesParams(
+            temporal="2024-01-01T00:00:00Z/2024-01-10T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2024-01-16T11:30:00+00:00/2024-01-16T11:30:00+00:00"
+    ]
+
+
 def test_timeseries_query_no_step_single_date_time() -> None:
     """A granule that gives its time as a SingleDateTime adds a step."""
     times = [
