@@ -439,6 +439,49 @@ def test_timeseries_query_no_step_keeps_granule_covering_temporal() -> None:
     ]
 
 
+def test_timeseries_query_no_step_reads_granule_time_without_offset_as_utc() -> None:
+    """Without step, a granule time without a UTC offset is read as UTC.
+
+    CMR reads such a time as UTC, and a time without an offset cannot be compared
+    with the range's start and end, which have one.
+    """
+    items = [
+        {
+            "meta": {
+                "concept-id": "G1-TEST",
+                "native-id": "granule-1",
+                "collection-concept-id": "C123",
+            },
+            "umm": {
+                "TemporalExtent": {
+                    "RangeDateTime": {
+                        "BeginningDateTime": "2023-12-31T21:00:00.000",
+                        "EndingDateTime": "2024-01-01T21:00:00.000",
+                    }
+                }
+            },
+        }
+    ]
+
+    def cmr(request):
+        return Response(200, json={"hits": len(items), "items": items})
+
+    app = Starlette()
+    app.state.client = Client(transport=MockTransport(cmr))
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C123"),
+        timeseries_params=TimeseriesParams(
+            temporal="2024-01-01T00:00:00Z/2024-01-31T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2024-01-01T09:00:00+00:00/2024-01-01T09:00:00+00:00"
+    ]
+
+
 def test_timeseries_query_no_step_single_date_time() -> None:
     """A granule that gives its time as a SingleDateTime adds a step."""
     times = [

@@ -63,6 +63,7 @@ from titiler.cmr.settings import ApiSettings
 from titiler.cmr.utils import (
     get_aoi_native_shape,
     get_geojson_bounds,
+    parse_date,
     parse_datetime,
 )
 
@@ -501,13 +502,9 @@ def timeseries_cmr_query(  # noqa: C901
                 rdt = extent.range_date_time if extent else None
 
                 if rdt and rdt.beginning_date_time:
-                    g_start = datetime.fromisoformat(
-                        rdt.beginning_date_time.replace("Z", "+00:00")
-                    )
+                    g_start = parse_date(rdt.beginning_date_time)
                     g_end = (
-                        datetime.fromisoformat(
-                            rdt.ending_date_time.replace("Z", "+00:00")
-                        )
+                        parse_date(rdt.ending_date_time)
                         if rdt.ending_date_time
                         else g_start
                     )
@@ -515,9 +512,7 @@ def timeseries_cmr_query(  # noqa: C901
                 elif extent and extent.single_date_time:
                     # A granule without a RangeDateTime specifies its time as a
                     # SingleDateTime (e.g., ASTER AST14DEM).
-                    single = datetime.fromisoformat(
-                        extent.single_date_time.replace("Z", "+00:00")
-                    )
+                    single = parse_date(extent.single_date_time)
                     midpoints.append(single)
 
             # CMR returns every granule that overlaps the range, so a granule

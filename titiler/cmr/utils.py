@@ -66,7 +66,12 @@ def retry(
     return _decorator
 
 
-def _parse_date(date: str) -> datetime:
+def parse_date(date: str) -> datetime:
+    """Parse a datetime string, reading one without a UTC offset as UTC.
+
+    Raises:
+        InvalidDatetime: If ``date`` is not a datetime.
+    """
     try:
         parsed = _parse_datetime(date)
     except Exception as e:
@@ -102,7 +107,7 @@ def parse_datetime(
     datetime_, start, end = None, None, None
     dt = datetime_str.split("/")
     if len(dt) == 1:
-        datetime_ = _parse_date(dt[0])
+        datetime_ = parse_date(dt[0])
 
     elif len(dt) == 2:
         dates: list[str | None] = [None, None]
@@ -110,10 +115,10 @@ def parse_datetime(
         dates[1] = dt[1] if dt[1] not in ["..", ""] else None
 
         if dates[0]:
-            start = _parse_date(dates[0])
+            start = parse_date(dates[0])
 
         if dates[1]:
-            end = _parse_date(dates[1])
+            end = parse_date(dates[1])
 
     else:
         raise InvalidDatetime("Invalid datetime: {datetime}")
