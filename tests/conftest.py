@@ -9,9 +9,10 @@ from typing import Any
 import boto3
 import moto
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from geojson_pydantic import Feature, FeatureCollection, Polygon
-from httpx2 import ASGITransport, AsyncClient, Client
+from httpx2 import ASGITransport, AsyncClient, BaseTransport, Client
 from moto.server import ThreadedMotoServer
 from mypy_boto3_s3.service_resource import Bucket, Object, S3ServiceResource
 from vcr.request import Request
@@ -103,15 +104,20 @@ def patch_httpcore2_for_vcr(vcr):
         yield
 
 
-@pytest.fixture(scope="session")
-def app():
-    """Create a TestClient instance for the app."""
-    from titiler.cmr.main import app
+def _test_app(cmr_transport: BaseTransport | None = None) -> FastAPI:
+    """Build an app for a test client that does not run its lifespan.
+
+    The app gets the state that startup would set, but without an Earthdata login,
+    which would call URS, or S3 direct access. Without a transport, its CMR
+    searches go to CMR.
+    """
+    from titiler.cmr.main import create_app
     from titiler.cmr.timeseries import timestep_client
 
-    # Do NOT use a context manager so that we do NOT invoke lifespan during testing.
+    app = create_app()
+
     # Set app state manually since lifespan is skipped.
-    app.state.client = Client(base_url=CMR_GRANULE_SEARCH_API)
+    app.state.client = Client(base_url=CMR_GRANULE_SEARCH_API, transport=cmr_transport)
     app.state.s3_access = False
     app.state.earthdata_token_provider = None
     app.state.get_s3_credentials = None
@@ -122,12 +128,27 @@ def app():
         transport=ASGITransport(app=app)
     )
 
+    return app
+
+
+@pytest.fixture(scope="session")
+def app():
+    """Create a TestClient instance for the app."""
+    app = _test_app()
+
+    # Do NOT use a context manager so that we do NOT invoke lifespan during testing.
     client = TestClient(app)
     try:
         yield client
     finally:
         client.close()
         app.state.client.close()
+
+
+@pytest.fixture(scope="session")
+def client_for() -> Callable[[BaseTransport], TestClient]:
+    """Build test clients for new apps that send their CMR searches to a transport."""
+    return lambda transport: TestClient(_test_app(transport))
 
 
 @pytest.fixture
