@@ -3,7 +3,6 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Annotated, List, Optional
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -297,21 +296,29 @@ def interpolated_xarray_ds_params(
     Example:
         temporal=2025-09-23T00:00:00Z&sel=time={datetime} → sel=time=2025-09-23T00:00:00Z
     """
-    if not xarray_params.sel:
+    if not xarray_params.sel or not any(
+        isinstance(sel_item, str) and "{datetime}" in sel_item
+        for sel_item in xarray_params.sel
+    ):
         return xarray_params
 
     if not granule_search.temporal:
         raise HTTPException(400, "A 'temporal' parameter is required")
 
     datetime_, start, _ = parse_datetime(granule_search.temporal)
-    dt: datetime = datetime_ if datetime_ else start  # type: ignore[assignment]
+    dt = datetime_ or start
+    if dt is None:
+        raise HTTPException(
+            400,
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        )
 
-    interpolated_sel = []
-    for sel_item in xarray_params.sel:
-        if isinstance(sel_item, str) and "{datetime}" in sel_item:
-            interpolated_sel.append(sel_item.format(datetime=dt.isoformat()))
-        else:
-            interpolated_sel.append(sel_item)
+    interpolated_sel = [
+        sel_item.format(datetime=dt.isoformat())
+        if isinstance(sel_item, str) and "{datetime}" in sel_item
+        else sel_item
+        for sel_item in xarray_params.sel
+    ]
 
     return CMRXarrayExprParams(
         variables=xarray_params.variables,
