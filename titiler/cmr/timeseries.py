@@ -63,6 +63,7 @@ from titiler.cmr.settings import ApiSettings
 from titiler.cmr.utils import (
     get_aoi_native_shape,
     get_geojson_bounds,
+    parse_date,
     parse_datetime,
 )
 
@@ -493,29 +494,36 @@ def timeseries_cmr_query(  # noqa: C901
                 temporal=f"{start.isoformat()}/{search_end.isoformat()}",
                 bounding_box=bbox_str,
             )
+
+            midpoints = []
+
             for granule in get_granules(cmr_search, client=request.app.state.client):
                 extent = granule.temporal_extent
                 rdt = extent.range_date_time if extent else None
+
                 if rdt and rdt.beginning_date_time:
-                    g_start = datetime.fromisoformat(
-                        rdt.beginning_date_time.replace("Z", "+00:00")
-                    )
+                    g_start = parse_date(rdt.beginning_date_time)
                     g_end = (
-                        datetime.fromisoformat(
-                            rdt.ending_date_time.replace("Z", "+00:00")
-                        )
+                        parse_date(rdt.ending_date_time)
                         if rdt.ending_date_time
                         else g_start
                     )
-                    midpoint = g_start + (g_end - g_start) / 2
-                    temporal_params.append(midpoint.isoformat())
+                    midpoints.append(g_start + (g_end - g_start) / 2)
                 elif extent and extent.single_date_time:
-                    # a granule without a RangeDateTime gives its time as a
-                    # SingleDateTime (e.g. ASTER AST14DEM)
-                    single = datetime.fromisoformat(
-                        extent.single_date_time.replace("Z", "+00:00")
-                    )
-                    temporal_params.append(single.isoformat())
+                    # A granule without a RangeDateTime specifies its time as a
+                    # SingleDateTime (e.g., ASTER AST14DEM).
+                    single = parse_date(extent.single_date_time)
+                    midpoints.append(single)
+
+            # CMR returns every granule that overlaps the range, so a granule
+            # can start inside it and have its midpoint after the end (or end
+            # inside it, with its midpoint before the start). A step is named
+            # and searched by its midpoint, so leave out a step whose midpoint
+            # is outside the range. If no midpoint is inside the range (e.g.,
+            # January 1-10 for a monthly collection), keep every step, because
+            # the granules that overlap the range are its only data.
+            inside = [m for m in midpoints if start <= m <= search_end]
+            temporal_params.extend(m.isoformat() for m in inside or midpoints)
 
         else:
             raise HTTPException(
