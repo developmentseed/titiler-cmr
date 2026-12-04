@@ -116,7 +116,7 @@ def parse_datetime(
             end = _parse_date(dates[1])
 
     else:
-        raise InvalidDatetime("Invalid datetime: {datetime}")
+        raise InvalidDatetime(f"Invalid datetime: {datetime_str}")
 
     return datetime_, start, end
 

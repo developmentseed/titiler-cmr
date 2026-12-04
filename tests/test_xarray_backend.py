@@ -542,3 +542,29 @@ def test_timeseries_bbox_limit(
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "temporal,message",
+    [
+        ("not-a-date", "Invalid datetime not-a-date"),
+        (
+            "2024-01-01/2024-01-02/2024-01-03",
+            "Invalid datetime: 2024-01-01/2024-01-02/2024-01-03",
+        ),
+    ],
+)
+def test_sel_datetime_with_malformed_temporal_is_400(app, temporal, message) -> None:
+    """A `temporal` that can't fill in `{datetime}` in `sel` is a client error."""
+    response = app.get(
+        "/xarray/point/0,0",
+        params={
+            "collection_concept_id": "C1996881146-POCLOUD",
+            "variables": "analysed_sst",
+            "sel": "time={datetime}",
+            "temporal": temporal,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == message
