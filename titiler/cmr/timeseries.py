@@ -30,7 +30,6 @@ import psutil
 from attrs import define
 from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
 from fastapi.exceptions import HTTPException
-from fastapi.responses import StreamingResponse
 from geojson_pydantic import Feature
 from geojson_pydantic.geometries import Geometry
 from httpx2 import AsyncClient, Client
@@ -982,4 +981,6 @@ class TimeseriesExtension(FactoryExtension):
                 f"Final memory usage: {process.memory_info().rss / 1024 / 1024} MB"
             )
 
-            return StreamingResponse(gif_bytes, media_type=TimeseriesMediaType.gif)
+            # Send the GIF as one body: iterating a BytesIO would stream it one
+            # newline-delimited chunk at a time.
+            return Response(gif_bytes.getvalue(), media_type=TimeseriesMediaType.gif)
