@@ -260,11 +260,12 @@ def test_interpolated_xarray_params_open_end_interval(temporal: str):
     assert result.sel == ["time=nearest::2025-09-23T00:00:00+00:00"]
 
 
-def test_interpolated_xarray_params_missing_temporal_with_template():
-    """Missing temporal raises 400 when sel uses {datetime}."""
-    xarray_params = InterpolatedXarrayParams(
-        variables=["temperature"], sel=["time=nearest::{datetime}"]
-    )
+@pytest.mark.parametrize(
+    "sel", ["time=nearest::{datetime}", "time=nearest::2024-01-01T12:00:00Z"]
+)
+def test_interpolated_xarray_params_missing_temporal(sel: str):
+    """Missing temporal is a 400, not a read of whichever granule CMR lists first."""
+    xarray_params = InterpolatedXarrayParams(variables=["temperature"], sel=[sel])
     granule_search = GranuleSearch(
         collection_concept_id="test_concept",
         temporal=None,
@@ -311,10 +312,10 @@ def test_interpolated_xarray_params_open_start_temporal_with_template(temporal: 
 
 
 @pytest.mark.parametrize(
-    "temporal", [None, "/2024-01-01T23:59:59Z", "../2024-01-01T23:59:59Z"]
+    "temporal", ["/2024-01-01T23:59:59Z", "../2024-01-01T23:59:59Z"]
 )
-def test_interpolated_xarray_params_no_template_allows_missing_or_open_start_temporal(
-    temporal: str | None,
+def test_interpolated_xarray_params_no_template_allows_open_start_temporal(
+    temporal: str,
 ):
     """sel without {datetime} does not require a temporal start datetime."""
     xarray_params = InterpolatedXarrayParams(
