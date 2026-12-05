@@ -344,7 +344,6 @@ def _sample_granule(
                 granule_ur=granule_ur,
             ),
             client=request.app.state.client,
-            page_size=1,
             limit=1,
         ),
         None,

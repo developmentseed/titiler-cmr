@@ -315,6 +315,154 @@ class TestGetGranulesSkipcovered:
         assert results[0].id == "G1"
 
 
+def _paging_client(
+    items: list[dict], page_sizes: list[int], hits: int | None = None
+) -> Client:
+    """Return a Client that serves items in pages, as CMR does.
+
+    Each request's page_size is appended to page_sizes. Like CMR, a response
+    that returns granules sends cmr-search-after, even when it returns the last
+    of them, and a response that returns none does not. Every response reports
+    hits, or the number of items when hits is None.
+    """
+
+    def handler(request):
+        page_size = int(request.url.params["page_size"])
+        page_sizes.append(page_size)
+        start = int(request.headers.get("cmr-search-after", 0))
+        page = items[start : start + page_size]
+        headers = {"cmr-search-after": str(start + len(page))} if page else {}
+
+        return Response(
+            200,
+            headers=headers,
+            json={"hits": len(items) if hits is None else hits, "items": page},
+        )
+
+    return Client(transport=MockTransport(handler))
+
+
+class TestGetGranulesRequests:
+    """Tests for the CMR requests that get_granules sends."""
+
+    @pytest.mark.parametrize(
+        ("hits", "kwargs", "expected_page_sizes"),
+        [
+            (11, {}, [100]),
+            (50, {"limit": 10}, [10]),
+            (250, {"limit": 1000}, [100, 200]),
+            (250, {"page_size": 50, "limit": 1000}, [50, 100, 200]),
+            (2500, {"limit": 1000}, [100, 200, 400, 300]),
+            (6000, {"page_size": 1500, "limit": 6000}, [1500, 2000, 2000, 500]),
+            (2500, {"page_size": 2500, "limit": 3000}, [2000, 1000]),
+        ],
+    )
+    def test_later_requests_double(self, hits, kwargs, expected_page_sizes):
+        """Each request after the first asks for twice as many granules as the one
+        before, up to the rest of the limit and CMR's maximum of 2000, and none
+        follows the last granule.
+
+        CMR refuses a request for more than 2000 with an HTTP 400 response.
+        Asking for the same number each time sends a search that reads every
+        granule many requests one after another, and asking for the whole rest
+        of the limit makes a search that stops once its granules cover the
+        geometry fetch many granules that it does not use. Asking again after
+        the last granule sends a request that the search does not need.
+        """
+        page_sizes: list[int] = []
+        client = _paging_client(
+            [_make_umm_item_no_geometry(f"G{i}") for i in range(hits)], page_sizes
+        )
+
+        results = list(get_granules(GranuleSearch(), client, **kwargs))
+
+        assert len(results) == min(hits, kwargs.get("limit", 100))
+        assert page_sizes == expected_page_sizes
+
+    def test_skipped_duplicates_count_toward_cmr_hits(self):
+        """A search that skips duplicate geometries stops once it has received
+        every granule CMR matched.
+
+        Counting only the granules it yields would send one more request.
+        """
+        page_sizes: list[int] = []
+        client = _paging_client(
+            [
+                _make_umm_item("G1", 0, 0, 1, 1),
+                _make_umm_item("G2", 0, 0, 1, 1),
+                _make_umm_item("G3", 1, 0, 2, 1),
+            ],
+            page_sizes,
+        )
+
+        results = list(get_granules(GranuleSearch(), client, skipcovered=True))
+
+        assert [granule.id for granule in results] == ["G1", "G3"]
+        assert page_sizes == [100]
+
+    def test_skipcovered_search_reads_every_distinct_granule(self):
+        """A search that skips duplicate geometries, but finds none, reads every
+        granule CMR matched.
+
+        Counting a granule twice would end the search before its last granules.
+        """
+        page_sizes: list[int] = []
+        client = _paging_client(
+            [_make_umm_item(f"G{i}", i, 0, i + 1, 1) for i in range(150)],
+            page_sizes,
+        )
+
+        results = list(
+            get_granules(GranuleSearch(), client, limit=1000, skipcovered=True)
+        )
+
+        assert len(results) == 150
+        assert page_sizes == [100, 200]
+
+    def test_skipped_duplicates_do_not_use_up_the_limit(self):
+        """After a page with duplicate geometries, the next request asks for the
+        granules still needed to reach the limit.
+
+        Counting skipped duplicates against the limit would ask for none, and the
+        search would return fewer granules than its limit allows.
+        """
+        page_sizes: list[int] = []
+        client = _paging_client(
+            [
+                _make_umm_item("G1", 0, 0, 1, 1),
+                _make_umm_item("G2", 0, 0, 1, 1),
+                _make_umm_item("G3", 1, 0, 2, 1),
+                _make_umm_item("G4", 2, 0, 3, 1),
+            ],
+            page_sizes,
+        )
+
+        results = list(get_granules(GranuleSearch(), client, limit=3, skipcovered=True))
+
+        assert [granule.id for granule in results] == ["G1", "G3", "G4"]
+        assert page_sizes == [3, 1]
+
+    def test_search_ends_when_cmr_sends_no_search_after(self):
+        """A search ends at a response without cmr-search-after, even when CMR's
+        hits counts more granules than CMR returned.
+
+        CMR's hits can count granules that were deleted while the search ran.
+        Without this stop, the search would keep asking CMR for granules that it
+        no longer has.
+        """
+        page_sizes: list[int] = []
+        client = _paging_client(
+            [_make_umm_item_no_geometry(f"G{i}") for i in range(250)],
+            page_sizes,
+            hits=300,
+        )
+
+        results = list(get_granules(GranuleSearch(), client, limit=1000))
+
+        assert len(results) == 250
+        assert page_sizes == [100, 200, 400]
+
+
 class TestCMRQueryTimeout:
     """Tests that a CMR timeout is re-raised as CMRQueryTimeout."""
 
