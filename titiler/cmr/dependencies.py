@@ -3,7 +3,6 @@
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Annotated, List, Optional
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -304,11 +303,18 @@ def interpolated_xarray_ds_params(
         raise HTTPException(400, "A 'temporal' parameter is required")
 
     datetime_, start, _ = parse_datetime(granule_search.temporal)
-    dt: datetime = datetime_ if datetime_ else start  # type: ignore[assignment]
+    dt = datetime_ or start
 
     interpolated_sel = []
+
     for sel_item in xarray_params.sel:
         if isinstance(sel_item, str) and "{datetime}" in sel_item:
+            if dt is None:
+                raise HTTPException(
+                    400,
+                    "A 'temporal' parameter with a start datetime is required"
+                    " when 'sel' uses '{datetime}'",
+                )
             interpolated_sel.append(sel_item.format(datetime=dt.isoformat()))
         else:
             interpolated_sel.append(sel_item)

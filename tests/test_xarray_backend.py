@@ -568,3 +568,54 @@ def test_sel_datetime_with_malformed_temporal_is_400(app, temporal, message) -> 
 
     assert response.status_code == 400
     assert response.json()["detail"] == message
+
+
+@pytest.mark.parametrize(
+    "params,message",
+    [
+        (
+            {"temporal": "/2024-01-01T23:59:59Z"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": "../2024-01-01T23:59:59Z"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": "/"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": ".."},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"datetime": "/2024-01-01T23:59:59Z"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": ""},
+            "A 'temporal' parameter is required",
+        ),
+        (
+            {},
+            "A 'temporal' parameter is required",
+        ),
+    ],
+)
+def test_sel_datetime_with_missing_or_open_start_temporal_is_400(
+    app, params, message
+) -> None:
+    """Missing or open-start `temporal` with `{datetime}` in `sel` returns 400."""
+    response = app.get(
+        "/xarray/point/0,0",
+        params={
+            "collection_concept_id": "C1276812863-GES_DISC",
+            "variables": "T2M",
+            "sel": "time=nearest::{datetime}",
+            **params,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == message
