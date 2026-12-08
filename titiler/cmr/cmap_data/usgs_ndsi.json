@@ -1,0 +1,14 @@
+{
+  "source": "USGS HLS spectral index color ramp 'NDSI', verbatim from cmap_data/sources/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview for HLS index layers",
+  "reference": "https://github.com/NASA-IMPACT/veda-odd/issues/488",
+  "notes": "Stops are unevenly spaced (-1, -0.5, 0, 0.2, 0.4, 0.7, 1); white is at 0.4.",
+  "stops": {
+    "-1.0": "#404040",
+    "-0.5": "#787878",
+    "0.0": "#AFAFAF",
+    "0.2": "#DCDCDC",
+    "0.4": "#FFFFFF",
+    "0.7": "#9ECAE1",
+    "1.0": "#2171B5"
+  }
+}
