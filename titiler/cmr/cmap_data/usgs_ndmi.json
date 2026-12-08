@@ -1,0 +1,17 @@
+{
+  "source": "USGS HLS spectral index color ramp 'NDMI', verbatim from cmap_data/sources/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview for HLS index layers",
+  "reference": "https://github.com/NASA-IMPACT/veda-odd/issues/488",
+  "stops": {
+    "-1.0": "#67001F",
+    "-0.8": "#B2182B",
+    "-0.6": "#D6604D",
+    "-0.4": "#F4A582",
+    "-0.2": "#FDDBC7",
+    "0.0": "#F7F7F7",
+    "0.2": "#D1E5F0",
+    "0.4": "#92C5DE",
+    "0.6": "#4393C3",
+    "0.8": "#2166AC",
+    "1.0": "#053061"
+  }
+}

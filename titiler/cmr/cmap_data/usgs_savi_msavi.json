@@ -1,0 +1,17 @@
+{
+  "source": "USGS HLS spectral index color ramp 'SAVI_MSAVI', verbatim from cmap_data/sources/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview for HLS index layers",
+  "reference": "https://github.com/NASA-IMPACT/veda-odd/issues/488",
+  "stops": {
+    "-1.0": "#543005",
+    "-0.8": "#8C510A",
+    "-0.6": "#BF812D",
+    "-0.4": "#DFC27D",
+    "-0.2": "#F6E8C3",
+    "0.0": "#F5F5F5",
+    "0.2": "#D9F0D3",
+    "0.4": "#A6DBA0",
+    "0.6": "#5AAE61",
+    "0.8": "#1B7837",
+    "1.0": "#00441B"
+  }
+}

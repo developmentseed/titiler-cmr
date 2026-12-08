@@ -1,0 +1,18 @@
+{
+  "source": "USGS HLS spectral index color ramp 'NBR', with its colors in reverse order (see notes), from cmap_data/sources/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview for HLS index layers",
+  "reference": "https://github.com/NASA-IMPACT/veda-odd/issues/488",
+  "notes": "The CSV puts purple at -1 and brown at +1 (ColorBrewer PuOr reversed), but the preview image USGS sent with it shows the opposite. These stops follow the image: the CSV's colors in reverse order, brown at -1 (burned) and purple at +1 (ColorBrewer PuOr).",
+  "stops": {
+    "-1.0": "#7F3B08",
+    "-0.8": "#B35806",
+    "-0.6": "#E08214",
+    "-0.4": "#FDB863",
+    "-0.2": "#FEE0B6",
+    "0.0": "#F7F7F7",
+    "0.2": "#D8DAEB",
+    "0.4": "#B2ABD2",
+    "0.6": "#8073AC",
+    "0.8": "#542788",
+    "1.0": "#2D004B"
+  }
+}
