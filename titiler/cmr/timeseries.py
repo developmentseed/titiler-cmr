@@ -33,7 +33,7 @@ from fastapi.exceptions import HTTPException
 from fastapi.responses import StreamingResponse
 from geojson_pydantic import Feature
 from geojson_pydantic.geometries import Geometry
-from httpx2 import AsyncClient, Client
+from httpx2 import ASGITransport, AsyncClient, Client
 from httpx2 import Response as HttpxResponse
 from isodate import parse_duration
 from PIL import Image
@@ -290,13 +290,19 @@ def build_request_urls(
     return urls
 
 
-async def timestep_client() -> AsyncIterator[AsyncClient]:
+async def timestep_client(request: Request) -> AsyncIterator[AsyncClient]:
     """Supply the HTTP client that sends a timeseries request's per-step requests.
 
     The client has no timeout, so one slow step does not fail the whole request
     at httpx2's 5-second default.
     """
-    async with AsyncClient(timeout=None) as client:
+    # Prototype for #378, not for merging: with this header, the request runs its
+    # steps in its own process instead of sending each to its own invocation, so
+    # dev can time a batch of steps in one invocation.
+    in_process = request.headers.get("x-titiler-cmr-in-process") == "true"
+    transport = ASGITransport(app=request.app) if in_process else None
+
+    async with AsyncClient(timeout=None, transport=transport) as client:
         yield client
 
 
