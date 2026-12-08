@@ -13,7 +13,7 @@ interactions:
       User-Agent:
       - python-httpx/0.28.1
     method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2021957657-LPCLOUD&temporal=2024-02-11T00%3A00%3A00Z%2F2024-02-13T23%3A59%3A59Z&bounding_box=-91.663%2C47.862%2C-91.537%2C47.928
+    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=100&collection_concept_id=C2021957657-LPCLOUD&temporal=2024-02-11T00%3A00%3A00Z%2F2024-02-13T23%3A59%3A59Z&bounding_box=-91.663%2C47.862%2C-91.537%2C47.928
   response:
     body:
       string: !!binary |

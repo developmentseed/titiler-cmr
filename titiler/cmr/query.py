@@ -31,6 +31,8 @@ from titiler.cmr.models import (
 )
 
 CMR_GRANULE_SEARCH_API = "https://cmr.earthdata.nasa.gov/search"
+# The most granules CMR returns for one search request
+CMR_MAX_PAGE_SIZE = 2000
 
 
 def _cmr_numbers(*values: float) -> str:
@@ -194,7 +196,7 @@ def get_granules(
     search_params: GranuleSearch,
     client: Client,
     geometry: Geometry | None = None,
-    page_size: int = 20,
+    page_size: int = 100,
     limit: int = 100,
     exitwhenfull: bool = False,
     coverage_tolerance: float = 0.0,
@@ -212,7 +214,12 @@ def get_granules(
         search_params: CMR granule search parameters.
         client: HTTP client to use for CMR requests.
         geometry: Optional spatial filter geometry.
-        page_size: Number of granules to fetch per CMR page.
+        page_size: Number of granules to ask CMR for in the first request, up to
+            limit and CMR_MAX_PAGE_SIZE. Each later request asks for twice as many
+            as the one before, up to the granules left under limit and
+            CMR_MAX_PAGE_SIZE, so a search that reads every granule sends few
+            requests, and one that stops once its granules cover the geometry
+            leaves unused only part of its last request.
         limit: Maximum total number of granules to return.
         exitwhenfull: Stop early once the search geometry is fully covered.
         coverage_tolerance: Buffer (in degrees) applied when checking full
@@ -230,7 +237,9 @@ def get_granules(
             result, or answered with a 3xx or 5xx.
         HTTPException: CMR answered with a 4xx, with its status and messages.
     """
-    params = _build_granule_params(search_params, geometry, page_size)
+    params = _build_granule_params(
+        search_params, geometry, min(page_size, limit, CMR_MAX_PAGE_SIZE)
+    )
     search_shape = (
         shapely.geometry.shape(geometry.model_dump())
         if exitwhenfull and geometry
@@ -240,8 +249,10 @@ def get_granules(
     seen_geometries: list[shapely.Geometry] = []
 
     headers: dict[str, str] = {}
-    count = 0
-    while count < limit:
+    n_found = 0
+    n_yielded = 0
+
+    while n_yielded < limit:
         request = client.build_request(
             method="GET", url="granules.umm_json", params=params, headers=headers
         )
@@ -251,6 +262,8 @@ def get_granules(
         logger.debug("Found %d granules", len(result.items))
 
         for granule in result.items:
+            n_found += 1
+
             if skipcovered and granule.geometry is not None:
                 granule_shape = shapely.geometry.shape(granule.geometry)
                 if any(granule_shape.equals(seen) for seen in seen_geometries):
@@ -258,10 +271,10 @@ def get_granules(
                     continue
                 seen_geometries.append(granule_shape)
 
-            count += 1
+            n_yielded += 1
             yield granule
 
-            if count >= limit:
+            if n_yielded >= limit:
                 return
 
             done, covered = _is_fully_covered(
@@ -271,9 +284,14 @@ def get_granules(
                 logger.info("Search geometry fully covered, stopping early")
                 return
 
-        if not (cmr_search_after := response.headers.get("cmr-search-after")):
+        if n_found >= result.hits or not (
+            cmr_search_after := response.headers.get("cmr-search-after")
+        ):
             break
 
+        params["page_size"] = min(
+            limit - n_yielded, CMR_MAX_PAGE_SIZE, 2 * params["page_size"]
+        )
         headers["cmr-search-after"] = cmr_search_after
 
 
