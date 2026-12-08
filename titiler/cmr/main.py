@@ -27,6 +27,7 @@ from titiler.xarray.dependencies import (
 )
 
 from titiler.cmr import __version__ as titiler_cmr_version
+from titiler.cmr import granule_timing
 from titiler.cmr.compatibility import router as compatibility_router
 from titiler.cmr.credentials import EarthdataTokenProvider, GetS3Credentials
 from titiler.cmr.dependencies import (
@@ -460,6 +461,7 @@ def create_app() -> FastAPI:
 
     app.add_middleware(CacheControlMiddleware, cachecontrol=settings.cachecontrol)
     app.add_middleware(LoggerMiddleware)
+    granule_timing.install(app)
 
     app.include_router(root_router)
     app.include_router(xarray.router, tags=["Xarray Backend"], prefix="/xarray")
