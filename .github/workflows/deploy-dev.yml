@@ -54,6 +54,17 @@ jobs:
           role-session-name: test-deploy
           aws-region: us-west-2
 
+      # Lets the Lambda image build reuse what earlier deploys cached, instead
+      # of compiling GDAL and the Python dependencies on every deploy. GitHub
+      # gives the cache's URL and token (the ACTIONS_* variables) only to
+      # actions, so this step exports them for the docker build that CDK runs.
+      # Every later step gets the token too, including the dependency installs,
+      # which could then write the cache. That adds no target they cannot
+      # already reach, because they also get the deploy role's AWS credentials
+      # and only dev deploys read this cache.
+      - name: Expose the GitHub Actions cache to Docker
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+
       - name: Run titiler-cmr deployment
         # zizmor prefers $/ to ./ because ./ runs whatever copy of the action
         # is on disk, which an earlier step could swap out. We want that here,
@@ -64,6 +75,16 @@ jobs:
           dir: "./infrastructure/aws"
           env_aws_secret_name: ""
         env:
+          # Read and write the Lambda image's layers in the GitHub Actions
+          # cache, so a deploy rebuilds only the layers its changes affect.
+          #
+          # When a deploy fails with "failed to compute cache key: ... not
+          # found" or "BlobNotFound", or its "exporting to GitHub Actions Cache"
+          # section logs an ERROR on consecutive deploys, run
+          # `gh cache delete --all`, then deploy again. The next build starts
+          # from an empty cache and writes a fresh index. The command also
+          # deletes uv's and npm's caches, which their next runs fill again.
+          DOCKER_CACHE: gha
           STAGE: ${{ vars.stage }}
           TITILER_CMR_EARTHDATA_USERNAME: ${{ vars.earthdata_username }}
           TITILER_CMR_EARTHDATA_PASSWORD: ${{ secrets.earthdata_password }}

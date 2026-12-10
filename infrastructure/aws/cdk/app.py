@@ -7,6 +7,7 @@ from aws_cdk import (
     App,
     Aspects,
     CfnOutput,
+    DockerCacheOption,
     Duration,
     Stack,
     Tags,
@@ -22,7 +23,6 @@ from aws_cdk import aws_sns_subscriptions as subscriptions
 from aws_cdk.aws_apigatewayv2_integrations import HttpLambdaIntegration
 from constructs import Construct
 
-from titiler.cmr import __version__ as titiler_cmr_version
 from titiler.cmr.settings import ApiSettings, EarthdataSettings, StackSettings
 
 from .permissions_boundary.construct import PermissionsBoundaryAspect
@@ -100,16 +100,30 @@ class LambdaStack(Stack):
         if api_settings.client_id:
             lambda_env["TITILER_CMR_CLIENT_ID"] = api_settings.client_id
 
+        runtime = aws_lambda.Runtime.PYTHON_3_12
+        cache = stack_settings.docker_cache
         lambda_function = aws_lambda.Function(
             self,
             f"{id}-lambda",
-            runtime=aws_lambda.Runtime.PYTHON_3_12,
+            runtime=runtime,
             handler="handler.lambda_handler",
             code=aws_lambda.Code.from_docker_build(
                 path=os.path.abspath(context_dir),
                 file="infrastructure/aws/lambda/Dockerfile",
                 platform="linux/amd64",
-                build_args={"APP_VERSION": titiler_cmr_version},
+                build_args={
+                    # The image must run this Python. The Dockerfile enforces it by
+                    # failing the build, so a mismatched bundle never reaches Lambda.
+                    "LAMBDA_RUNTIME": runtime.name,
+                },
+                # mode=max keeps every stage's layers, not only the final image's.
+                # ignore-error keeps a failed cache export from failing the build.
+                cache_from=[DockerCacheOption(type=cache)] if cache else None,
+                cache_to=DockerCacheOption(
+                    type=cache, params={"mode": "max", "ignore-error": "true"}
+                )
+                if cache
+                else None,
             ),
             memory_size=stack_settings.memory,
             reserved_concurrent_executions=stack_settings.max_concurrent,
