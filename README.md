@@ -34,10 +34,11 @@ See also the [API documentation](https://staging.openveda.cloud/api/titiler-cmr/
 ## Custom colormaps
 
 Besides rio-tiler's built-in colormaps, titiler-cmr ships custom colormaps
-defined in [`titiler/cmr/cmap_data`](https://github.com/developmentseed/titiler-cmr/tree/main/titiler/cmr/cmap_data), including the USGS
-HLS spectral index ramps (`usgs_ndvi_evi`, `usgs_savi_msavi`, `usgs_nbr`,
-`usgs_ndmi`, `usgs_ndsi`, all used with `rescale=-1,1`). See
-the [colormap docs](https://github.com/developmentseed/titiler-cmr/blob/main/docs/colormaps.md) for details.
+defined in [`titiler/cmr/cmap_data`](https://github.com/developmentseed/titiler-cmr/tree/main/titiler/cmr/cmap_data). These include
+`brgn` (SAVI, MSAVI) and `ndsi`, two of the color ramps USGS uses for HLS
+spectral index layers, both used with `rescale=-1,1`. The other USGS ramps are
+already built in (`brbg`, `puor`, `rdbu`). See the
+[colormap docs](https://github.com/developmentseed/titiler-cmr/blob/main/docs/colormaps.md) for which colormap to use for each index.
 
 ## Installation
 
