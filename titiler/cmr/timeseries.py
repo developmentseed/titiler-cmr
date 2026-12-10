@@ -392,7 +392,7 @@ def _combine_statistics(
     }
 
 
-def _encode_gif(frames: Sequence[Image.Image], fps: int) -> io.BytesIO:
+def _encode_gif(frames: Sequence[Image.Image], fps: int) -> bytes:
     """Encode *frames* as a looping animated GIF played at *fps*.
 
     Decoding the lazily opened frames and encoding the GIF are both CPU bound.
@@ -406,8 +406,7 @@ def _encode_gif(frames: Sequence[Image.Image], fps: int) -> io.BytesIO:
         loop=0,
         duration=1000 // fps,
     )
-    gif_bytes.seek(0)
-    return gif_bytes
+    return gif_bytes.getvalue()
 
 
 # The rest is titiler-cmr specific
@@ -973,6 +972,4 @@ class TimeseriesExtension(FactoryExtension):
                 f"Final memory usage: {process.memory_info().rss / 1024 / 1024} MB"
             )
 
-            # Send the GIF as one body: iterating a BytesIO would stream it one
-            # newline-delimited chunk at a time.
-            return Response(gif_bytes.getvalue(), media_type=TimeseriesMediaType.gif)
+            return Response(gif_bytes, media_type=TimeseriesMediaType.gif)
