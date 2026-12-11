@@ -3,12 +3,22 @@
 import csv
 import io
 from importlib.resources import files
+from urllib.parse import urlparse
 
 import numpy as np
 import pytest
 from PIL import Image
 
 from titiler.cmr import colormaps
+
+
+@pytest.mark.parametrize("spec", colormaps.SPECS.values(), ids=colormaps.SPECS.keys())
+def test_file_follows_schema(spec):
+    """Each file has the documented keys and no others."""
+    assert isinstance(spec["source"], str)
+    assert urlparse(spec["reference"]).scheme == "https"
+    assert isinstance(spec.get("notes", ""), str)
+    assert set(spec) - {"source", "reference", "notes"} == {"stops"}
 
 
 # Each index in the USGS CSV and the colormap that renders it. The JSON files

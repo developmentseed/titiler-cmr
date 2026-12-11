@@ -33,12 +33,15 @@ index values -1 to 1, so use them with `rescale=-1,1`.
 | NDMI | `rdbu` | red → white → blue (ColorBrewer RdBu) | rio-tiler |
 | NDSI | `ndsi` | dark grey → white (at 0.4) → blue, with unevenly spaced stops | titiler-cmr |
 
-The built-ins match the USGS ramps to within one unit per color channel.
+The built-ins match the USGS CSV's ramps to within one unit per color channel.
+For NBR the match is `puor_r`, because the CSV runs NBR from purple at -1 to
+orange-brown at 1. The table lists `puor` instead, which follows the preview
+image USGS sent with the CSV, so low NBR (burned) is orange-brown.
 
 For example, an HLS Landsat (HLSL30) NDSI tile:
 
 ```bash
-curl -G "$TITILER_CMR_ENDPOINT/rasterio/tiles/WebMercatorQuad/9/120/187.png" \
+curl -G "$TITILER_CMR_ENDPOINT/rasterio/tiles/WebMercatorQuad/9/125/177.png" \
   --data-urlencode "collection_concept_id=C2021957657-LPCLOUD" \
   --data-urlencode "temporal=2024-10-09T00:00:01Z/2024-10-09T23:59:59Z" \
   --data-urlencode "assets_regex=B[0-9][0-9]" \
