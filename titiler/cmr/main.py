@@ -10,6 +10,7 @@ from httpx2 import Client
 from starlette.middleware.cors import CORSMiddleware
 from starlette.templating import Jinja2Templates
 from titiler.core.dependencies import DatasetParams as RasterioDatasetParams
+from titiler.core.dependencies import create_colormap_dependency
 from titiler.core.dependencies import ExpressionParams
 from titiler.core.errors import DEFAULT_STATUS_CODES, add_exception_handlers
 from titiler.core.factory import (
@@ -27,6 +28,7 @@ from titiler.xarray.dependencies import (
 )
 
 from titiler.cmr import __version__ as titiler_cmr_version
+from titiler.cmr.colormaps import cmap
 from titiler.cmr.compatibility import router as compatibility_router
 from titiler.cmr.credentials import EarthdataTokenProvider, GetS3Credentials
 from titiler.cmr.dependencies import (
@@ -376,6 +378,10 @@ def conformance(
 
 
 ###############################################################################
+# Custom colormaps (see colormaps.py)
+ColorMapParams = create_colormap_dependency(cmap)
+
+###############################################################################
 # application endpoints
 
 xarray = CMRTilerFactory(
@@ -384,6 +390,7 @@ xarray = CMRTilerFactory(
     reader_dependency=interpolated_xarray_ds_params,
     dataset_dependency=XarrayDatasetParams,
     layer_dependency=ExpressionParams,
+    colormap_dependency=ColorMapParams,
     extensions=[TimeseriesExtension()],
     add_statistics=True,
     add_viewer=True,
@@ -401,6 +408,7 @@ rasterio = CMRTilerFactory(
     reader_dependency=CMRAssetsParams,
     dataset_dependency=RasterioDatasetParams,
     layer_dependency=CMRAssetsExprParams,
+    colormap_dependency=ColorMapParams,
     assets_accessor_dependency=RasterioGranuleSearchBackendParams,
     extensions=[TimeseriesExtension()],
     add_statistics=True,
@@ -425,7 +433,7 @@ TITILER_CONFORMS_TO.update(algorithms.conforms_to)
 
 ###############################################################################
 # Colormaps endpoints
-cmaps = ColorMapFactory(templates=templates)
+cmaps = ColorMapFactory(supported_colormaps=cmap, templates=templates)
 TITILER_CONFORMS_TO.update(cmaps.conforms_to)
 
 

@@ -31,6 +31,15 @@ See also the [API documentation](https://staging.openveda.cloud/api/titiler-cmr/
 - Automatic OpenAPI documentation (FastAPI builtin)
 - Example of AWS Lambda / ECS deployment (via CDK)
 
+## Custom colormaps
+
+Besides rio-tiler's built-in colormaps, titiler-cmr ships custom colormaps
+defined in [`titiler/cmr/cmap_data`](https://github.com/developmentseed/titiler-cmr/tree/main/titiler/cmr/cmap_data). These include
+`brgn` (SAVI, MSAVI) and `ndsi`, two of the color ramps USGS uses for HLS
+spectral index layers, both used with `rescale=-1,1`. The other USGS ramps are
+already built in (`brbg`, `puor`, `rdbu`). See the
+[colormap docs](https://github.com/developmentseed/titiler-cmr/blob/main/docs/colormaps.md) for which colormap to use for each index.
+
 ## Installation
 
 To install from sources and run for development, [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) then:

@@ -1,0 +1,14 @@
+{
+  "source": "Color ramp 'NDSI' that USGS uses for HLS spectral index layers, verbatim from cmap_data/sources/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview",
+  "reference": "https://github.com/NASA-IMPACT/veda-odd/issues/488",
+  "notes": "Specific to NDSI: stops are unevenly spaced (-1, -0.5, 0, 0.2, 0.4, 0.7, 1) and white sits at 0.4, the usual NDSI snow threshold. The stops are fixed in the table, so white is at 0.4 only with rescale=-1,1.",
+  "stops": {
+    "-1.0": "#404040",
+    "-0.5": "#787878",
+    "0.0": "#AFAFAF",
+    "0.2": "#DCDCDC",
+    "0.4": "#FFFFFF",
+    "0.7": "#9ECAE1",
+    "1.0": "#2171B5"
+  }
+}
