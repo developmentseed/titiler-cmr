@@ -62,3 +62,34 @@ updates:
           - "*"
     commit-message:
       prefix: "chore(deps):"
+
+  # The Lambda Dockerfile pins each image it builds from (Lambda's Python
+  # image, Amazon Linux, and uv) to one release, so that dev deploys can
+  # reuse cached build steps. This entry opens one PR a month that moves
+  # the pins to newer releases.
+  - package-ecosystem: docker
+    directory: "/infrastructure/aws/lambda"
+    schedule:
+      interval: monthly
+    ignore:
+      # Dependabot reads the 3.12 in a tag such as 3.12.2026.12.08.17 as the
+      # major and minor version. Ignoring both keeps the image on the Python
+      # version that the Lambda function runs (`runtime` in app.py).
+      - dependency-name: "lambda/python"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+      # Dependabot reads the 2023 in a tag such as 2023.12.20261204.0 as the
+      # major version. It is the Amazon Linux version, which must match the
+      # Lambda image's, because GDAL compiled on a later version fails to load
+      # on Lambda. Minor updates stay allowed, because the 12 in
+      # 2023.12.20261204.0 moves between releases of one version.
+      - dependency-name: "amazonlinux/amazonlinux"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      all:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(deps):"

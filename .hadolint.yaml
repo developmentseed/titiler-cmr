@@ -4,5 +4,3 @@ ignored:
   # drops that version.
   - DL3008
   - DL3041
-  # The Lambda image must be amd64, including when built on an arm64 host.
-  - DL3029

@@ -1,6 +1,8 @@
 """API settings."""
 
-from pydantic import Field, field_validator, model_validator
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing_extensions import Annotated
 
@@ -118,4 +120,30 @@ class StackSettings(BaseSettings):
         description="Name of IAM policy to define stack permissions boundary",
     )
 
+    # Docker's layer cache for the Lambda image build, read and written by
+    # buildx: "gha" for the GitHub Actions cache. Unset, the build uses no cache.
+    docker_cache: Literal["gha"] | None = None
+    # The token that buildx reaches the GitHub Actions cache with.
+    actions_runtime_token: SecretStr | None = None
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def check_docker_cache_token(self) -> Self:
+        """Fail when the GitHub Actions cache is on without the token to reach it.
+
+        Without the token, buildx skips the cache without an error, so the deploy
+        would pass but run as slowly as one without the cache.
+
+        It checks only the token, because the workflow step that exports the token
+        exports the cache's URLs with it.
+        """
+        token = self.actions_runtime_token
+
+        if self.docker_cache == "gha" and not (token and token.get_secret_value()):
+            raise ValueError(
+                "DOCKER_CACHE='gha' needs ACTIONS_RUNTIME_TOKEN, which GitHub gives "
+                "only to actions, so a workflow step must export it before the deploy"
+            )
+
+        return self
