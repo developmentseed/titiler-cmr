@@ -19,12 +19,12 @@ ARG GDAL_VERSION=3.12.1
 # the libcurl that GDAL builds against. The image's Amazon Linux release, not
 # the date in its tag, decides the versions of the libraries that
 # bundle-builder installs and copies into the bundle.
-FROM public.ecr.aws/lambda/python:3.12.2026.12.11.01@sha256:d64fb2d8c574a3bdf76e6d1c56a419fe4f955d459d881a995f390b9885ce8cc5 AS lambda-base
+FROM public.ecr.aws/lambda/python:3.12.2026.12.14.15@sha256:4483ff234cad0db9d4c251ac52041c5884c16b6fa21529e40b0e050466d410a9 AS lambda-base
 
-FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
 
 # ── gdal-builder: build minimal GDAL from source ──────────────────────────────
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261210.0@sha256:1c4790c50f55b2e7b1640de5c0f064f76065d52f81182763b54f968853fc34a3 AS gdal-builder
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261211.0@sha256:9de81335e303741c2ec502a073ab4a4f8c81f0fca8c9e69331c60f93960d9072 AS gdal-builder
 
 # Fail the build when any command in a pipe fails, not only the last one.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
