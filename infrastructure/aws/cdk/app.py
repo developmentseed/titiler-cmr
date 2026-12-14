@@ -223,7 +223,7 @@ if stack_settings.bootstrap_qualifier:
 
 lambda_stack = LambdaStack(
     app,
-    f"{stack_settings.name}-{stack_settings.stage}",
+    stack_settings.stack_name,
     stack_settings=stack_settings,
     api_settings=api_settings,
     earthdata_settings=earthdata_settings,

@@ -96,6 +96,14 @@ class StackSettings(BaseSettings):
 
     name: str = "titiler-cmr"
     stage: str = "production"
+    # Gives a stage more than one stack, such as one per pull request in dev.
+    # The prefixed name keeps another component's STACK_SUFFIX in a shared
+    # .env file from renaming this stack.
+    stack_suffix: str | None = Field(
+        None,
+        pattern=r"^[A-Za-z0-9-]+$",
+        validation_alias="TITILER_CMR_STACK_SUFFIX",
+    )
 
     owner: str | None = None
     client: str | None = None
@@ -127,6 +135,12 @@ class StackSettings(BaseSettings):
     actions_runtime_token: SecretStr | None = None
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def stack_name(self) -> str:
+        """The CloudFormation stack name: name, stage and, if set, the suffix."""
+        parts = [self.name, self.stage, self.stack_suffix]
+        return "-".join(part for part in parts if part)
 
     @model_validator(mode="after")
     def check_docker_cache_token(self) -> Self:
