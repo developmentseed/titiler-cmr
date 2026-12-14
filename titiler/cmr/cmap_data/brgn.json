@@ -1,5 +1,5 @@
 {
-  "source": "Color ramp 'SAVI_MSAVI' that USGS uses for HLS spectral index layers, verbatim from cmap_data/sources/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview",
+  "source": "Color ramp 'SAVI_MSAVI' that USGS uses for HLS spectral index layers, verbatim from tests/data/usgs_spectral_index_color_ramps.csv, provided via NASA Worldview",
   "reference": "https://github.com/NASA-IMPACT/veda-odd/issues/488",
   "notes": "ColorBrewer BrBG's brown half joined to PRGn's green half, so it reads like brbg but ends in green.",
   "stops": {

@@ -21,7 +21,7 @@ NASA Worldview
 ([NASA-IMPACT/veda-odd#488](https://github.com/NASA-IMPACT/veda-odd/issues/488)).
 Three of them are ColorBrewer ramps that rio-tiler already ships, so only the
 other two are added here. The original CSV is kept in
-`titiler/cmr/cmap_data/sources/usgs_spectral_index_color_ramps.csv`, and a test
+`tests/data/usgs_spectral_index_color_ramps.csv`, and a test
 checks every ramp in it against the colormap listed below. All of them span
 index values -1 to 1, so use them with `rescale=-1,1`.
 

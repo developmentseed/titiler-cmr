@@ -2,7 +2,7 @@
 
 import csv
 import io
-from importlib.resources import files
+from pathlib import Path
 from urllib.parse import urlparse
 
 import numpy as np
@@ -35,13 +35,11 @@ CSV_COLORMAPS = {
 
 def test_colormaps_match_provider_csv():
     """Every USGS ramp is either copied exactly or matches a built-in."""
-    source = files("titiler.cmr") / "cmap_data" / "sources"
-    rows = csv.DictReader(
-        io.StringIO((source / "usgs_spectral_index_color_ramps.csv").read_text())
-    )
+    csv_path = Path(__file__).parent / "data" / "usgs_spectral_index_color_ramps.csv"
     stops: dict[str, dict[str, str]] = {}
-    for row in rows:
-        stops.setdefault(row["index"], {})[row["value"]] = row["hex"].upper()
+    with csv_path.open(newline="") as f:
+        for row in csv.DictReader(f):
+            stops.setdefault(row["index"], {})[row["value"]] = row["hex"].upper()
 
     assert stops.keys() == CSV_COLORMAPS.keys()
     for index, name in CSV_COLORMAPS.items():
