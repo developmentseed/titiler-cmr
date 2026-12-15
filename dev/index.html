@@ -352,6 +352,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#custom-colormaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom colormaps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#installation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -533,6 +544,8 @@
   
     
     
+      
+        
       
         
       
@@ -801,6 +814,34 @@
     
   
     Visualizing orbital swath data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="colormaps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom colormaps
   
 
     
@@ -1315,6 +1356,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#custom-colormaps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom colormaps
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#installation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1530,6 +1582,13 @@
 <li>Automatic OpenAPI documentation (FastAPI builtin)</li>
 <li>Example of AWS Lambda / ECS deployment (via CDK)</li>
 </ul>
+<h2 id="custom-colormaps">Custom colormaps<a class="headerlink" href="#custom-colormaps" title="Permanent link">&para;</a></h2>
+<p>Besides rio-tiler's built-in colormaps, titiler-cmr ships custom colormaps
+defined in <a href="https://github.com/developmentseed/titiler-cmr/tree/main/titiler/cmr/cmap_data"><code>titiler/cmr/cmap_data</code></a>. These include
+<code>brgn</code> (SAVI, MSAVI) and <code>ndsi</code>, two of the color ramps USGS uses for HLS
+spectral index layers, both used with <code>rescale=-1,1</code>. The other USGS ramps are
+already built in (<code>brbg</code>, <code>puor</code>, <code>rdbu</code>). See the
+<a href="https://github.com/developmentseed/titiler-cmr/blob/main/docs/colormaps.md">colormap docs</a> for which colormap to use for each index.</p>
 <h2 id="installation">Installation<a class="headerlink" href="#installation" title="Permanent link">&para;</a></h2>
 <p>To install from sources and run for development, <a href="https://docs.astral.sh/uv/getting-started/installation/">install <code>uv</code></a> then:</p>
 <div class="highlight"><pre><span></span><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/developmentseed/titiler-cmr.git
