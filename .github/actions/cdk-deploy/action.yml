@@ -18,6 +18,13 @@ inputs:
     description: Skip deployment?
     required: false
     default: 'false'
+  max_concurrent:
+    description: >-
+      Concurrent executions to reserve for the Lambda function, which is also
+      the most it can run at once. Overrides MAX_CONCURRENT from the AWS secret.
+      Empty keeps the secret's value or, without one, reserves none.
+    required: false
+    default: ''
 
 runs:
   using: "composite"
@@ -56,6 +63,15 @@ runs:
       # --project . keeps titiler-cmr's deployment group for a script_path
       # that belongs to another project.
       run: uv run --project . --group deployment "${SCRIPT_PATH}" --secret-id "${ENV_AWS_SECRET_NAME}"
+
+    # Goes after the secret's values in .env, because the last value wins.
+    - name: Set reserved concurrency
+      if: inputs.max_concurrent != ''
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      env:
+        INPUT_MAX_CONCURRENT: ${{ inputs.max_concurrent }}
+      run: echo "MAX_CONCURRENT=${INPUT_MAX_CONCURRENT}" >> .env
 
     - name: CDK Synth
       shell: bash

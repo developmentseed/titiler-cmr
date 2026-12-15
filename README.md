@@ -162,6 +162,30 @@ The environment variables which should be set in the `veda-deploy` AWS secret ar
 - `TITILER_CMR_ROOT_PATH=/api/titiler-cmr`
 - `TITILER_CMR_AWS_REQUEST_PAYER=requester`
 
+### Lambda concurrency
+
+By default, the Lambda function has no concurrency limit of its own and shares the AWS account's unreserved concurrency with other functions. To reserve concurrent executions for it, set `MAX_CONCURRENT` in one of these ways:
+
+- **The `cdk-deploy` action**: pass the `max_concurrent` input. It overrides the AWS secret.
+- **The `veda-deploy` AWS secret**: add `MAX_CONCURRENT=<number>`. All `veda-deploy` components share this secret, so any other component that reads `MAX_CONCURRENT` gets the same value.
+- **The `deploy-dev` workflow**: set the `MAX_CONCURRENT` variable in this repository's `dev` GitHub environment.
+- **A local CDK deployment**: set the `MAX_CONCURRENT` environment variable.
+
+The number is both a reservation and a cap:
+
+- Lambda throttles requests above it. Most time series requests invoke the function again for each time step, so a low number can make large time series requests fail.
+- The reserved executions are not available to other functions in the account. AWS requires at least 100 executions to stay unreserved, and the deployment fails if the number would leave fewer.
+- `0` stops the function from running at all.
+
+To see the number a deployed function has, and the account's limit:
+
+```bash
+aws lambda get-function-concurrency --function-name <function name>
+aws lambda get-account-settings
+```
+
+CloudWatch has no metric for the reserved number, but the function's `ConcurrentExecutions` and `Throttles` metrics show how close it gets to the cap.
+
 ### Deployment to a development/test instance
 
 You can trigger a deploy to a "dev" stack (cloudformation stack name should be `titiler-cmr-dev`) in the VEDA SMCE account by labeling a PR with the "deploy-dev" tag. This stack is intended for testing new features.

@@ -74,6 +74,7 @@ jobs:
         with:
           dir: "./infrastructure/aws"
           env_aws_secret_name: ""
+          max_concurrent: ${{ vars.max_concurrent }}
         env:
           # Read and write the Lambda image's layers in the GitHub Actions
           # cache, so a deploy rebuilds only the layers its changes affect.
