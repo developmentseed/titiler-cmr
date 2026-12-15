@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.0](https://github.com/developmentseed/titiler-cmr/compare/v1.1.9...v1.2.0) (2026-12-15)
+
+
+### Features
+
+* additional spectral index colormaps for HLS ([#388](https://github.com/developmentseed/titiler-cmr/issues/388)) ([1b82661](https://github.com/developmentseed/titiler-cmr/commit/1b826618556e567f41a0b96112f4659d3ab06921))
+
+
+### Bug Fixes
+
+* **deps:** return 422 (Unprocessable Content) instead of 500 from /statistics for a feature with a null geometry (titiler 2.5.0) ([0d19674](https://github.com/developmentseed/titiler-cmr/commit/0d1967492482d7ea558cba0a73cb21f638a4803a))
+* **deps:** return empty statistics instead of 204 from /statistics for a feature without granules (titiler 2.5.0) ([0d19674](https://github.com/developmentseed/titiler-cmr/commit/0d1967492482d7ea558cba0a73cb21f638a4803a))
+
 ## [1.1.9](https://github.com/developmentseed/titiler-cmr/compare/v1.1.8...v1.1.9) (2026-12-10)
 
 
