@@ -70,5 +70,8 @@ paths.
 - **`coverage_tolerance`**: Tolerance for `skipcovered` coverage evaluation (float 0–1).
 
 ## New routes
-- `/granules` endpoints: returns granule search results. The `f` parameter controls response format: `json` returns a plain list
-  of asset URLs, `geojson` returns a GeoJSON FeatureCollection with granule footprints.
+- `/granules` endpoints (`/bbox/{minx},{miny},{maxx},{maxy}/granules`, `/point/{lon},{lat}/granules` and
+  `/tiles/{tileMatrixSetId}/{z}/{x}/{y}/granules`): returns granule search results. The `f` parameter
+  controls response format: `json` returns a list of granule objects built from each granule's
+  UMM-G record in CMR (fields such as `id`, `granule_ur`, `temporal_extent`, `related_urls`),
+  `geojson` returns a GeoJSON FeatureCollection with granule footprints.
