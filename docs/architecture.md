@@ -217,7 +217,7 @@ the X-Ray native OTLP ingestion endpoint (`xray:PutSpans`, `xray:PutSpansForInde
 `xray:PutTraceSegments`, `xray:PutTelemetryRecords`).
 
 The OTLP endpoint only accepts spans once CloudWatch Transaction Search is enabled in the
-account and region. See [Enabling X-Ray Transaction Search](transaction-search.md).
+account and region. See [AWS account setup: Transaction Search](#aws-account-setup-transaction-search).
 
 ### Instrumentation setup
 
