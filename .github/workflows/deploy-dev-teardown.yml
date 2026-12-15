@@ -7,13 +7,11 @@ permissions:
 # One rule decides which stacks go: delete titiler-cmr-<stage>-pr-<N> unless
 # pull request N is open with the deploy-dev label.
 on:
-  # Applies the rule to the stack of a pull request that closes or loses the
-  # deploy-dev label.
+  # Attempt to delete the deployment for PR actions
   pull_request:
     types: [closed, unlabeled]
-  # Applies the rule to every pull request stack. This catches a pull request
-  # that closed with a merge conflict, which runs no pull_request workflows,
-  # and retries a delete that failed.
+  # Scheduled execution provides a "sweep" for any deployments that
+  # failed to delete for one reason or another.
   schedule:
     - cron: "17 7 * * *"
   workflow_dispatch:
@@ -32,8 +30,8 @@ jobs:
         )
       )
     # Shares its group with deploy-dev.yml, so a pull request's teardown waits
-    # for a deploy of the same stack to finish. The sweep runs outside those
-    # groups, so it skips a stack with an update in progress.
+    # for a deploy of the same stack to finish.
+    # The sweep runs outside those groups, so it skips a stack with an update in progress.
     concurrency:
       group: deploy-dev-${{ github.event.pull_request.number || 'sweep' }}
       cancel-in-progress: false
@@ -52,52 +50,61 @@ jobs:
           REPO: ${{ github.repository }}
           # Empty for the sweep, which checks every pull request stack.
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          # Must match StackSettings.stack_name with TITILER_CMR_STACK_SUFFIX
-          # set to pr-<N>.
+          # Must match StackSettings.stack_name with TITILER_CMR_STACK_SUFFIX set to pr-<N>.
           PREFIX: titiler-cmr-${{ vars.stage }}-pr-
         run: |
           set -euo pipefail
 
-          aws cloudformation list-stacks \
-            --query "StackSummaries[?StackStatus!='DELETE_COMPLETE' && starts_with(StackName, '${PREFIX}')].[StackName,StackStatus]" \
-            --output text > stacks.txt
+          # Prints "<name> <status>" per line for the event's own stack, or
+          # for every pull request stack in the sweep.
+          list_stacks() {
+            local match="starts_with(StackName, '${PREFIX}')"
+            if [ -n "$PR_NUMBER" ]; then
+              match="StackName == '${PREFIX}${PR_NUMBER}'"
+            fi
+            aws cloudformation list-stacks --output text \
+              --query "StackSummaries[?StackStatus != 'DELETE_COMPLETE' && ${match}].[StackName, StackStatus]"
+          }
+
+          # Prints "true" when pull request $1 is open with the deploy-dev label.
+          wants_stack() {
+            gh api "repos/$REPO/pulls/$1" \
+              --jq '.state == "open" and any(.labels[]; .name == "deploy-dev")'
+          }
+
+          # set -e does not apply inside an if condition. The && keeps a failed
+          # delete-stack from starting an hour-long wait.
+          delete_stack() {
+            echo "Delete $1"
+            aws cloudformation delete-stack --stack-name "$1" &&
+              aws cloudformation wait stack-delete-complete --stack-name "$1"
+          }
+
+          listing=$(list_stacks)
+          mapfile -t stacks <<< "$listing"
 
           failed=0
-          while read -r name status <&3; do
+          for entry in "${stacks[@]}"; do
+            [ -n "$entry" ] || continue
+            read -r name status <<< "$entry"
             number="${name#"$PREFIX"}"
 
-            if [ -n "$PR_NUMBER" ] && [ "$number" != "$PR_NUMBER" ]; then
-              continue
-            fi
             if ! [[ "$number" =~ ^[0-9]+$ ]]; then
               echo "Skip $name: no pull request number"
-              continue
-            fi
-            if [[ "$status" == *_IN_PROGRESS ]]; then
+            elif [[ "$status" == *_IN_PROGRESS ]]; then
               echo "Skip $name: $status"
-              continue
-            fi
-
-            # A failed lookup keeps the stack. The next sweep checks it again.
-            if ! keep=$(gh api "repos/$REPO/pulls/$number" \
-              --jq '.state == "open" and any(.labels[]; .name == "deploy-dev")'); then
+            elif ! keep=$(wants_stack "$number"); then
+              # The stack stays. The next sweep checks it again.
               echo "::error::Could not read pull request $number, so $name stays"
               failed=1
-              continue
-            fi
-            if [ "$keep" = "true" ]; then
+            elif [ "$keep" = "true" ]; then
               echo "Keep $name: pull request $number is open with deploy-dev"
-              continue
-            fi
-
-            echo "Delete $name"
-            if aws cloudformation delete-stack --stack-name "$name" \
-              && aws cloudformation wait stack-delete-complete --stack-name "$name"; then
+            elif delete_stack "$name"; then
               echo "- Deleted $name" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "::error::Could not delete $name"
               failed=1
             fi
-          done 3< stacks.txt
+          done
 
           exit "$failed"
