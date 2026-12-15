@@ -160,3 +160,14 @@ def test_cmr_failure_is_a_gateway_error(client_for, error, status):
     )
 
     assert response.status_code == status
+
+
+@pytest.mark.parametrize("items_limit", ["0", "-1"])
+def test_items_limit_below_one_returns_422(app, items_limit):
+    """An items_limit below 1 is rejected with 422 instead of reading no granules."""
+    response = app.get(
+        "/bbox/-100,40,-90,50/granules",
+        params={"collection_concept_id": "C123-PROV", "items_limit": items_limit},
+    )
+    assert response.status_code == 422
+    assert "items_limit" in response.text

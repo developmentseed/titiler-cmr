@@ -97,6 +97,7 @@ class GranuleSearchBackendParams(DefaultDependency):
         int | None,
         Query(
             description="Return as soon as we have N items per geometry.",
+            ge=1,
         ),
     ] = None
     exitwhenfull: Annotated[
