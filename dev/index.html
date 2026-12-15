@@ -1692,7 +1692,16 @@ Once the secrets are generated, you can start the application as follows:</p>
 <li><code>TITILER_CMR_AWS_REQUEST_PAYER=requester</code></li>
 </ul>
 <h3 id="deployment-to-a-developmenttest-instance">Deployment to a development/test instance<a class="headerlink" href="#deployment-to-a-developmenttest-instance" title="Permanent link">&para;</a></h3>
-<p>You can trigger a deploy to a "dev" stack (cloudformation stack name should be <code>titiler-cmr-dev</code>) in the VEDA SMCE account by labeling a PR with the "deploy-dev" tag. This stack is intended for testing new features.</p>
+<p>A pull request with the "deploy-dev" label gets its own "dev" stack in the VEDA SMCE account, named <code>titiler-cmr-dev-pr-&lt;number&gt;</code>. The stack is intended for testing new features.</p>
+<ul>
+<li>The <a href="https://github.com/developmentseed/titiler-cmr/blob/main/.github/workflows/deploy-dev.yml"><code>deploy-dev</code></a> workflow deploys the stack when the label is added, and again on each push while the label stays.</li>
+<li>The deployment links to the stack's API from the pull request.</li>
+<li>The <a href="https://github.com/developmentseed/titiler-cmr/blob/main/.github/workflows/deploy-dev-teardown.yml"><code>deploy-dev-teardown</code></a> workflow deletes the stack when the pull request closes or loses the label.</li>
+<li>A daily run of the same workflow deletes any pull request stack whose pull request is not open with the label.</li>
+<li>Pull requests from forks get no stack.</li>
+</ul>
+<p>To deploy a branch to the shared <code>titiler-cmr-dev</code> stack, run the <code>deploy-dev</code> workflow manually and choose the branch.</p>
+<p>The <code>TITILER_CMR_STACK_SUFFIX</code> setting gives the stack its <code>-pr-&lt;number&gt;</code> suffix. Set it to deploy another stack in the same stage.</p>
 <h3 id="local-cdk-synth-validation">Local CDK synth validation<a class="headerlink" href="#local-cdk-synth-validation" title="Permanent link">&para;</a></h3>
 <p>To validate that the CDK app still synthesizes locally without using real secrets, run:</p>
 <div class="highlight"><pre><span></span><code>./scripts/test-cdk-synth.sh
