@@ -1,6 +1,7 @@
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 RUN <<'EOF'
+set -e
 apt-get update
 apt-get -y --no-install-recommends install libexpat1 git
 rm -rf /var/lib/apt/lists/*
@@ -10,6 +11,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md LICENSE ./
 RUN <<EOF
+set -e
 uv sync --no-dev --frozen --extra uvicorn
 # Remove *.dist-info directories except titiler_cmr (needed for importlib.metadata version lookup)
 find .venv/lib/python3.12/site-packages -mindepth 1 -maxdepth 1 -type d -name '*.dist-info' ! -name 'titiler_cmr*' -exec rm -rf {} \;

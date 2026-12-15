@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 
+import pytest
+from fastapi import HTTPException
 
 from titiler.cmr import dependencies
 from titiler.cmr.dependencies import (
@@ -238,3 +240,92 @@ def test_interpolated_xarray_params_multiple_templates():
         "lev=1000",
     ]
     assert result.sel == expected
+
+
+@pytest.mark.parametrize(
+    "temporal", ["2025-09-23T00:00:00Z/", "2025-09-23T00:00:00Z/.."]
+)
+def test_interpolated_xarray_params_open_end_interval(temporal: str):
+    """An interval with a start and open end interpolates {datetime} from the start."""
+    xarray_params = InterpolatedXarrayParams(
+        variables=["temperature"], sel=["time=nearest::{datetime}"]
+    )
+    granule_search = GranuleSearch(
+        collection_concept_id="test_concept",
+        temporal=temporal,
+    )
+
+    result = dependencies.interpolated_xarray_ds_params(xarray_params, granule_search)
+
+    assert result.sel == ["time=nearest::2025-09-23T00:00:00+00:00"]
+
+
+@pytest.mark.parametrize(
+    "sel", ["time=nearest::{datetime}", "time=nearest::2024-01-01T12:00:00Z"]
+)
+def test_interpolated_xarray_params_missing_temporal(sel: str):
+    """Missing temporal is a 400, not a read of whichever granule CMR lists first."""
+    xarray_params = InterpolatedXarrayParams(variables=["temperature"], sel=[sel])
+    granule_search = GranuleSearch(
+        collection_concept_id="test_concept",
+        temporal=None,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        dependencies.interpolated_xarray_ds_params(xarray_params, granule_search)
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "A 'temporal' parameter is required"
+
+
+@pytest.mark.parametrize(
+    "temporal",
+    [
+        "/2024-01-01T23:59:59Z",
+        "../2024-01-01T23:59:59Z",
+        "/",
+        "..",
+        "../..",
+        "/..",
+        "../",
+        "",
+    ],
+)
+def test_interpolated_xarray_params_open_start_temporal_with_template(temporal: str):
+    """A temporal value without a start datetime raises 400 when sel uses {datetime}."""
+    xarray_params = InterpolatedXarrayParams(
+        variables=["temperature"], sel=["lev=1000", "time=nearest::{datetime}"]
+    )
+    granule_search = GranuleSearch(
+        collection_concept_id="test_concept",
+        temporal=temporal,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        dependencies.interpolated_xarray_ds_params(xarray_params, granule_search)
+
+    assert exc_info.value.status_code == 400
+    assert (
+        exc_info.value.detail
+        == "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'"
+    )
+
+
+@pytest.mark.parametrize(
+    "temporal", ["/2024-01-01T23:59:59Z", "../2024-01-01T23:59:59Z"]
+)
+def test_interpolated_xarray_params_no_template_allows_open_start_temporal(
+    temporal: str,
+):
+    """sel without {datetime} does not require a temporal start datetime."""
+    xarray_params = InterpolatedXarrayParams(
+        variables=["temperature"], sel=["lev=1000"]
+    )
+    granule_search = GranuleSearch(
+        collection_concept_id="test_concept",
+        temporal=temporal,
+    )
+
+    result = dependencies.interpolated_xarray_ds_params(xarray_params, granule_search)
+
+    assert result.sel == ["lev=1000"]

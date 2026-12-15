@@ -30,7 +30,6 @@ import psutil
 from attrs import define
 from fastapi import APIRouter, Body, Depends, Path, Query, Request, Response
 from fastapi.exceptions import HTTPException
-from fastapi.responses import StreamingResponse
 from geojson_pydantic import Feature
 from geojson_pydantic.geometries import Geometry
 from httpx2 import AsyncClient, Client
@@ -40,6 +39,7 @@ from PIL import Image
 from pydantic import BaseModel, FiniteFloat
 from rasterio.crs import CRS
 from rio_tiler.utils import output_size
+from starlette.concurrency import run_in_threadpool
 from titiler.core.algorithm import algorithms as available_algorithms
 from titiler.core.dependencies import (
     CoordCRSParams,
@@ -62,6 +62,7 @@ from titiler.cmr.settings import ApiSettings
 from titiler.cmr.utils import (
     get_aoi_native_shape,
     get_geojson_bounds,
+    parse_date,
     parse_datetime,
 )
 
@@ -362,17 +363,51 @@ async def _fetch_statistics(
 async def _fetch_tilejson(client: AsyncClient, url: str) -> dict[str, Any]:
     """Fetch a TileJSON sub-request and return the parsed JSON body."""
     response = await _timestep_request(client, url, method="GET")
-    return await asyncio.to_thread(response.json)
+    return await run_in_threadpool(response.json)
 
 
 async def _fetch_png(client: AsyncClient, url: str) -> Optional[Image.Image]:
     """Fetch a PNG sub-request and return an opened PIL Image, or ``None`` for 204."""
     response = await _timestep_request(client, url, method="GET")
     if response.status_code == 200:
-        return await asyncio.to_thread(Image.open, io.BytesIO(response.content))
+        return await run_in_threadpool(Image.open, io.BytesIO(response.content))
     if response.status_code == 204:
         return None
     raise HTTPException(status_code=response.status_code, detail=response.text)
+
+
+def _combine_statistics(
+    responses: Sequence[HttpxResponse],
+    datetime_strs: Sequence[str],
+) -> dict[str, Any]:
+    """Map each datetime to the statistics parsed from its step's response.
+
+    A step without granules is left out, whether /statistics answered it with 204
+    or with 200 and empty statistics.
+    """
+    return {
+        datetime_str: stats
+        for response, datetime_str in zip(responses, datetime_strs)
+        if response.status_code == 200
+        and (stats := response.json()["properties"]["statistics"])
+    }
+
+
+def _encode_gif(frames: Sequence[Image.Image], fps: int) -> bytes:
+    """Encode *frames* as a looping animated GIF played at *fps*.
+
+    Decoding the lazily opened frames and encoding the GIF are both CPU bound.
+    """
+    gif_bytes = io.BytesIO()
+    frames[0].save(
+        gif_bytes,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        loop=0,
+        duration=1000 // fps,
+    )
+    return gif_bytes.getvalue()
 
 
 # The rest is titiler-cmr specific
@@ -457,25 +492,36 @@ def timeseries_cmr_query(  # noqa: C901
                 temporal=f"{start.isoformat()}/{search_end.isoformat()}",
                 bounding_box=bbox_str,
             )
+
+            midpoints = []
+
             for granule in get_granules(cmr_search, client=request.app.state.client):
-                rdt = (
-                    granule.temporal_extent.range_date_time
-                    if granule.temporal_extent
-                    else None
-                )
+                extent = granule.temporal_extent
+                rdt = extent.range_date_time if extent else None
+
                 if rdt and rdt.beginning_date_time:
-                    g_start = datetime.fromisoformat(
-                        rdt.beginning_date_time.replace("Z", "+00:00")
-                    )
+                    g_start = parse_date(rdt.beginning_date_time)
                     g_end = (
-                        datetime.fromisoformat(
-                            rdt.ending_date_time.replace("Z", "+00:00")
-                        )
+                        parse_date(rdt.ending_date_time)
                         if rdt.ending_date_time
                         else g_start
                     )
-                    midpoint = g_start + (g_end - g_start) / 2
-                    temporal_params.append(midpoint.isoformat())
+                    midpoints.append(g_start + (g_end - g_start) / 2)
+                elif extent and extent.single_date_time:
+                    # A granule without a RangeDateTime specifies its time as a
+                    # SingleDateTime (e.g., ASTER AST14DEM).
+                    single = parse_date(extent.single_date_time)
+                    midpoints.append(single)
+
+            # CMR returns every granule that overlaps the range, so a granule
+            # can start inside it and have its midpoint after the end (or end
+            # inside it, with its midpoint before the start). A step is named
+            # and searched by its midpoint, so leave out a step whose midpoint
+            # is outside the range. If no midpoint is inside the range (e.g.,
+            # January 1-10 for a monthly collection), keep every step, because
+            # the granules that overlap the range are its only data.
+            inside = [m for m in midpoints if start <= m <= search_end]
+            temporal_params.extend(m.isoformat() for m in inside or midpoints)
 
         else:
             raise HTTPException(
@@ -689,7 +735,8 @@ class TimeseriesExtension(FactoryExtension):
             start_time = time()
             process = psutil.Process(os.getpid())
             logging.info("Checking size of time series request")
-            _check_timeseries_size(
+            await run_in_threadpool(
+                _check_timeseries_size,
                 steps=query,
                 image_params=image_params,
                 is_xarray=is_xarray,
@@ -727,12 +774,9 @@ class TimeseriesExtension(FactoryExtension):
             datetime_strs = [d.temporal for d in query]
             if geojson.properties is None:
                 geojson.properties = {}
-            geojson.properties["statistics"] = {}
-            for response, datetime_str in zip(timestep_requests, datetime_strs):
-                if response.status_code == 200:
-                    geojson.properties["statistics"][datetime_str] = response.json()[
-                        "properties"
-                    ]["statistics"]
+            geojson.properties["statistics"] = await run_in_threadpool(
+                _combine_statistics, timestep_requests, datetime_strs
+            )
 
             logging.info(f"Time to create output: {time() - combine_start:.2f}s")
             logging.info(f"Total time: {time() - start_time:.2f}s")
@@ -865,7 +909,8 @@ class TimeseriesExtension(FactoryExtension):
             start_time = time()
             process = psutil.Process(os.getpid())
 
-            _check_timeseries_size(
+            await run_in_threadpool(
+                _check_timeseries_size,
                 steps=query,
                 image_params=image_params,
                 is_xarray=is_xarray,
@@ -927,18 +972,7 @@ class TimeseriesExtension(FactoryExtension):
             logging.info("Starting GIF creation with %d frames", len(valid_pngs))
             gif_start = time()
 
-            gif_bytes = io.BytesIO()
-
-            valid_pngs[0].save(
-                gif_bytes,
-                format="GIF",
-                save_all=True,
-                append_images=valid_pngs[1:],
-                loop=0,
-                duration=1000 // fps,
-            )
-
-            gif_bytes.seek(0)
+            gif_bytes = await run_in_threadpool(_encode_gif, valid_pngs, fps)
 
             logging.info(f"Time to create GIF: {time() - gif_start:.2f}s")
             logging.info(f"Total time: {time() - start_time:.2f}s")
@@ -946,4 +980,4 @@ class TimeseriesExtension(FactoryExtension):
                 f"Final memory usage: {process.memory_info().rss / 1024 / 1024} MB"
             )
 
-            return StreamingResponse(gif_bytes, media_type=TimeseriesMediaType.gif)
+            return Response(gif_bytes, media_type=TimeseriesMediaType.gif)

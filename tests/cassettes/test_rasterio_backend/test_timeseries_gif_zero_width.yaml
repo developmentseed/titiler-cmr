@@ -249,7 +249,7 @@ interactions:
       user-agent:
       - python-httpx2/2.16.0
     method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2021957657-LPCLOUD&temporal=2024-10-09T00%3A00%3A01%2B00%3A00%2F2024-10-09T23%3A59%3A59%2B00%3A00&bounding_box=-91.705%2C48.179%2C-91.459%2C48.3
+    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=100&collection_concept_id=C2021957657-LPCLOUD&temporal=2024-10-09T00%3A00%3A01%2B00%3A00%2F2024-10-09T23%3A59%3A59%2B00%3A00&bounding_box=-91.705%2C48.179%2C-91.459%2C48.3
   response:
     body:
       string: '{"hits":2,"took":276,"items":[{"meta":{"concept-type":"granule","concept-id":"G3263856929-LPCLOUD","revision-id":1,"native-id":"HLS.L30.T15UWP.2024283T165135.v2.0","collection-concept-id":"C2021957657-LPCLOUD","provider-id":"LPCLOUD","format":"application/echo10+xml","revision-date":"2024-10-11T01:37:00.199Z"},"umm":{"TemporalExtent":{"RangeDateTime":{"BeginningDateTime":"2024-10-09T16:51:35.011Z","EndingDateTime":"2024-10-09T16:51:58.902Z"}},"GranuleUR":"HLS.L30.T15UWP.2024283T165135.v2.0","AdditionalAttributes":[{"Name":"LANDSAT_PRODUCT_ID","Values":["LC08_L1TP_026026_20241009_20241009_02_RT","LC08_L1TP_026027_20241009_20241009_02_RT"]},{"Name":"CLOUD_COVERAGE","Values":["0"]},{"Name":"MGRS_TILE_ID","Values":["15UWP"]},{"Name":"SPATIAL_COVERAGE","Values":["26"]},{"Name":"SPATIAL_RESOLUTION","Values":["30.0"]},{"Name":"SPATIAL_RESAMPLING_ALG","Values":["Cubic

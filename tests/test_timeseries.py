@@ -1,6 +1,8 @@
 """Test timeseries module"""
 
+import asyncio
 import json
+import threading
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -9,10 +11,10 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from freezegun import freeze_time
-from httpx2 import AsyncClient, Client, MockTransport, Response, Timeout
+from httpx2 import ASGITransport, AsyncClient, Client, MockTransport, Response, Timeout
 from pydantic import TypeAdapter
 from rio_tiler.models import ImageData
 from starlette.applications import Starlette
@@ -24,6 +26,7 @@ from titiler.cmr.query import CMR_GRANULE_SEARCH_API
 from titiler.cmr.timeseries import (
     TemporalMode,
     TimeseriesParams,
+    _combine_statistics,
     _timestep_request,
     build_request_urls,
     generate_datetime_ranges,
@@ -339,6 +342,186 @@ def test_timeseries_query_no_step_search_keeps_filters() -> None:
     assert "sort_key[]" not in params
 
 
+def test_timeseries_query_no_step_keeps_steps_within_temporal() -> None:
+    """Without step, a granule whose midpoint is outside temporal makes no step.
+
+    CMR returns every granule that overlaps the range, so a daily granule that
+    starts at 21:00 on the last day is returned too (issue #334).
+    """
+
+    def granule(n: int, start: str, end: str) -> dict[str, Any]:
+        return {
+            "meta": {
+                "concept-id": f"G{n}-TEST",
+                "native-id": f"granule-{n}",
+                "collection-concept-id": "C123",
+            },
+            "umm": {
+                "TemporalExtent": {
+                    "RangeDateTime": {
+                        "BeginningDateTime": start,
+                        "EndingDateTime": end,
+                    }
+                }
+            },
+        }
+
+    items = [
+        # midpoint 2023-12-31T19:00, before the range
+        granule(1, "2023-12-31T12:00:00Z", "2024-01-01T02:00:00Z"),
+        granule(2, "2023-12-31T21:00:00Z", "2024-01-01T21:00:00Z"),
+        granule(3, "2024-01-30T21:00:00Z", "2024-01-31T21:00:00Z"),
+        # midpoint 2024-02-01T09:00, after the range
+        granule(4, "2024-01-31T21:00:00Z", "2024-02-01T21:00:00Z"),
+    ]
+
+    def cmr(request):
+        return Response(200, json={"hits": len(items), "items": items})
+
+    app = Starlette()
+    app.state.client = Client(transport=MockTransport(cmr))
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C123"),
+        timeseries_params=TimeseriesParams(
+            temporal="2024-01-01T00:00:00Z/2024-01-31T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2024-01-01T09:00:00+00:00/2024-01-01T09:00:00+00:00",
+        "2024-01-31T09:00:00+00:00/2024-01-31T09:00:00+00:00",
+    ]
+
+
+def test_timeseries_query_no_step_keeps_granule_covering_temporal() -> None:
+    """Without step, a range inside one granule keeps that granule's step.
+
+    The monthly granule's midpoint (January 16) is outside the range, but the
+    granule is the range's only data, so dropping its step would return an empty
+    timeseries.
+    """
+    items = [
+        {
+            "meta": {
+                "concept-id": "G1-TEST",
+                "native-id": "granule-1",
+                "collection-concept-id": "C123",
+            },
+            "umm": {
+                "TemporalExtent": {
+                    "RangeDateTime": {
+                        "BeginningDateTime": "2024-01-01T00:00:00Z",
+                        "EndingDateTime": "2024-01-31T23:00:00Z",
+                    }
+                }
+            },
+        }
+    ]
+
+    def cmr(request):
+        return Response(200, json={"hits": len(items), "items": items})
+
+    app = Starlette()
+    app.state.client = Client(transport=MockTransport(cmr))
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C123"),
+        timeseries_params=TimeseriesParams(
+            temporal="2024-01-01T00:00:00Z/2024-01-10T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2024-01-16T11:30:00+00:00/2024-01-16T11:30:00+00:00"
+    ]
+
+
+def test_timeseries_query_no_step_reads_granule_time_without_offset_as_utc() -> None:
+    """Without step, a granule time without a UTC offset is read as UTC.
+
+    CMR reads such a time as UTC, and a time without an offset cannot be compared
+    with the range's start and end, which have one.
+    """
+    items = [
+        {
+            "meta": {
+                "concept-id": "G1-TEST",
+                "native-id": "granule-1",
+                "collection-concept-id": "C123",
+            },
+            "umm": {
+                "TemporalExtent": {
+                    "RangeDateTime": {
+                        "BeginningDateTime": "2023-12-31T21:00:00.000",
+                        "EndingDateTime": "2024-01-01T21:00:00.000",
+                    }
+                }
+            },
+        }
+    ]
+
+    def cmr(request):
+        return Response(200, json={"hits": len(items), "items": items})
+
+    app = Starlette()
+    app.state.client = Client(transport=MockTransport(cmr))
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C123"),
+        timeseries_params=TimeseriesParams(
+            temporal="2024-01-01T00:00:00Z/2024-01-31T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2024-01-01T09:00:00+00:00/2024-01-01T09:00:00+00:00"
+    ]
+
+
+def test_timeseries_query_no_step_single_date_time() -> None:
+    """A granule that gives its time as a SingleDateTime adds a step."""
+    times = [
+        "2020-02-14T19:07:31.93400Z",
+        "2020-02-21T19:13:50.24900Z",
+        "2020-02-28T19:19:54.54100Z",
+    ]
+    items = [
+        {
+            "meta": {
+                "concept-id": f"G{i}-LPCLOUD",
+                "native-id": f"AST14DEM_{i}",
+                "collection-concept-id": "C3306855744-LPCLOUD",
+            },
+            "umm": {"TemporalExtent": {"SingleDateTime": time}},
+        }
+        for i, time in enumerate(times)
+    ]
+    app = Starlette()
+    app.state.client = Client(
+        transport=MockTransport(
+            lambda _: Response(200, json={"hits": len(items), "items": items})
+        )
+    )
+
+    query = timeseries_cmr_query(
+        request=Request({"type": "http", "app": app}),
+        granule_search=GranuleSearch(collection_concept_id="C3306855744-LPCLOUD"),
+        timeseries_params=TimeseriesParams(
+            temporal="2020-02-01T00:00:00Z/2020-02-29T23:59:59Z"
+        ),
+    )
+
+    assert [q.temporal for q in query] == [
+        "2020-02-14T19:07:31.934000+00:00/2020-02-14T19:07:31.934000+00:00",
+        "2020-02-21T19:13:50.249000+00:00/2020-02-21T19:13:50.249000+00:00",
+        "2020-02-28T19:19:54.541000+00:00/2020-02-28T19:19:54.541000+00:00",
+    ]
+
+
 @pytest.mark.vcr
 def test_timeseries_query_no_step(
     xarray_query_params: Callable[..., dict[str, str]],
@@ -428,6 +611,39 @@ def test_timeseries_query_unbounded_intervals(
     )
 
     assert len(unbounded_query) == 40
+
+
+@freeze_time("2026-11-23T12:00:00Z")
+@pytest.mark.parametrize(
+    "temporal,with_offsets",
+    [
+        ("2026-11-20T00:00:00/..", "2026-11-20T00:00:00Z/.."),
+        (
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00",
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00Z",
+        ),
+        (
+            "2026-11-20T00:00:00/2026-11-23T00:00:00Z",
+            "2026-11-20T00:00:00Z/2026-11-23T00:00:00Z",
+        ),
+    ],
+)
+def test_timeseries_query_step_datetime_without_offset(
+    temporal: str, with_offsets: str
+) -> None:
+    """A datetime without a UTC offset is read as UTC, as CMR reads it (#356)."""
+
+    def steps(temporal: str) -> list[str]:
+        query = timeseries_cmr_query(
+            request=MagicMock(),
+            granule_search=GranuleSearch(collection_concept_id="C123"),
+            timeseries_params=TimeseriesParams(temporal=temporal, step="P1D"),
+        )
+        return [q.temporal for q in query]
+
+    result = steps(temporal)
+    assert result[0] == "2026-11-20T00:00:00+00:00/2026-11-20T23:59:59+00:00"
+    assert result == steps(with_offsets)
 
 
 def test_timeseries_mixed_datetime(
@@ -622,6 +838,36 @@ def test_timeseries_statistics_response_model_preserves_empty_interval(mn_geojso
     assert output["properties"]["statistics"][interval] == sub_response
 
 
+def test_combine_statistics_leaves_out_steps_without_granules():
+    """/timeseries/statistics leaves out each step that has no granules.
+
+    A step without granules is excluded, whether /statistics returns a 204 or
+    a 200 with empty statistics. A step whose granules have no valid data still
+    has an entry for each band, and is retained. See developmentseed/titiler#1579
+    """
+    b1 = {"min": 0.1, "max": 0.9, "mean": 0.5, "count": 4.0}
+    b1_no_valid_pixels = {"min": None, "max": None, "mean": None, "count": 0.0}
+    responses = [
+        Response(200, json={"properties": {"statistics": {"b1": b1}}}),
+        Response(204),
+        Response(200, json={"properties": {"statistics": {}}}),
+        Response(200, json={"properties": {"statistics": {"b1": b1_no_valid_pixels}}}),
+    ]
+    datetime_strs = [
+        "2024-07-13T00:00:00+00:00/2024-07-13T23:59:59+00:00",
+        "2024-07-14T00:00:00+00:00/2024-07-14T23:59:59+00:00",
+        "2024-07-15T00:00:00+00:00/2024-07-15T23:59:59+00:00",
+        "2024-07-16T00:00:00+00:00/2024-07-16T23:59:59+00:00",
+    ]
+
+    assert _combine_statistics(responses, datetime_strs) == {
+        "2024-07-13T00:00:00+00:00/2024-07-13T23:59:59+00:00": {"b1": b1},
+        "2024-07-16T00:00:00+00:00/2024-07-16T23:59:59+00:00": {
+            "b1": b1_no_valid_pixels
+        },
+    }
+
+
 @pytest.mark.asyncio
 async def test_timestep_request_reports_sub_request_detail_as_is():
     """A failed sub-request's detail reaches the client as is, not as JSON text."""
@@ -682,3 +928,81 @@ async def test_timestep_client_has_no_timeout():
     """A slow step does not fail at httpx2's 5-second default timeout."""
     async for client in timestep_client():
         assert client.timeout == Timeout(None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "url", "body"),
+    # Any AOI works, because each request ends at the size check's CMR lookup.
+    [
+        (
+            "POST",
+            "/rasterio/timeseries/statistics",
+            {
+                "type": "Feature",
+                "properties": {},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
+                },
+            },
+        ),
+        ("GET", "/rasterio/timeseries/bbox/0,0,1,1.gif", None),
+    ],
+    ids=["statistics", "gif"],
+)
+async def test_timeseries_answers_other_requests_during_cmr_lookup(
+    method, url, body, rasterio_query_params
+) -> None:
+    """The app answers other requests while a time series request waits on CMR.
+
+    Before sending its steps, /timeseries/statistics and /timeseries/bbox check
+    whether the request is too large (`_check_timeseries_size`), which looks up the
+    collection in CMR with a sync client. If that lookup ran on the event loop,
+    every other request to the process would wait until CMR answered.
+    """
+    lookup_started = threading.Event()
+    other_request_answered = threading.Event()
+    answered_during_lookup: list[bool] = []
+
+    def cmr(request):
+        # Simulate a slow CMR answering the size check's collection lookup. Hold
+        # the answer until the app has answered another request, or for at most 5 s.
+        lookup_started.set()
+        answered_during_lookup.append(other_request_answered.wait(timeout=5))
+        # Answer that no collection matches, so the request ends here.
+        return Response(200, json={"hits": 0, "items": []})
+
+    app = FastAPI()
+    app.include_router(rasterio_factory.router, prefix="/rasterio")
+    app.state.client = Client(
+        base_url=CMR_GRANULE_SEARCH_API, transport=MockTransport(cmr)
+    )
+
+    @app.get("/ping")
+    async def ping():
+        return "pong"
+
+    async def ping_once_lookup_starts(client):
+        # Send the ping only once the lookup is under way. Waiting in a thread
+        # keeps this wait off the event loop, and the 5s cap keeps the test from
+        # hanging if the lookup never starts.
+        await asyncio.to_thread(lookup_started.wait, 5)
+        await client.get("/ping")
+        other_request_answered.set()
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response, _ = await asyncio.gather(
+            client.request(
+                method,
+                url,
+                params={**rasterio_query_params, "step": "P1D"},
+                json=body,
+            ),
+            ping_once_lookup_starts(client),
+        )
+
+    assert response.status_code == 404, response.text
+    assert answered_during_lookup == [True]

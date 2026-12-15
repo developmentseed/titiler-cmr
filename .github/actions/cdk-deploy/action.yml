@@ -19,11 +19,16 @@ inputs:
     required: false
     default: 'false'
 
+outputs:
+  endpoint:
+    description: URL of the deployed API
+    value: ${{ steps.endpoint.outputs.endpoint }}
+
 runs:
   using: "composite"
   steps:
     - name: Install node and related deps
-      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 22
 
@@ -33,9 +38,9 @@ runs:
         key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package-lock.json') }}
 
     - name: Install uv
-      uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        version: "0.11.*"
+        version: latest-known
 
     - name: Install dependencies
       shell: bash
@@ -52,12 +57,16 @@ runs:
         AWS_DEFAULT_REGION: us-west-2
         SCRIPT_PATH: ${{ inputs.script_path }}
         ENV_AWS_SECRET_NAME: ${{ inputs.env_aws_secret_name }}
-      run: uv run --group deployment "${SCRIPT_PATH}" --secret-id "${ENV_AWS_SECRET_NAME}"
+      # uv run finds a script's project from the script's directory, so
+      # --project . keeps titiler-cmr's deployment group for a script_path
+      # that belongs to another project.
+      run: uv run --project . --group deployment "${SCRIPT_PATH}" --secret-id "${ENV_AWS_SECRET_NAME}"
 
     - name: CDK Synth
       shell: bash
       working-directory: ${{ inputs.dir }}
-      run: uv run --group deployment npm run cdk -- synth
+      # --quiet keeps the template, and the Lambda environment in it, out of the log.
+      run: uv run --group deployment npm run cdk -- synth --quiet
 
     - name: Check Asset Sizes
       shell: bash
@@ -82,3 +91,12 @@ runs:
       working-directory: ${{ inputs.dir }}
       run: uv run --group deployment npm run cdk -- deploy --all --require-approval never --outputs-file ${HOME}/cdk-outputs.json
       shell: bash
+
+    - name: Read endpoint
+      if: ${{ inputs.skip_deploy == 'false' }}
+      id: endpoint
+      shell: bash
+      run: |
+        endpoint=$(jq -r '[.[].Endpoint] | first // empty' "${HOME}/cdk-outputs.json")
+        echo "endpoint=${endpoint}" >> "$GITHUB_OUTPUT"
+        echo "Endpoint: ${endpoint}" >> "$GITHUB_STEP_SUMMARY"

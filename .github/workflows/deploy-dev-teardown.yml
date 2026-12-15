@@ -1,0 +1,110 @@
+name: CDK Teardown Dev Workflow
+
+permissions:
+  id-token: write
+  pull-requests: read
+
+# One rule decides which stacks go: delete titiler-cmr-<stage>-pr-<N> unless
+# pull request N is open with the deploy-dev label.
+on:
+  # Attempt to delete the deployment for PR actions
+  pull_request:
+    types: [closed, unlabeled]
+  # Scheduled execution provides a "sweep" for any deployments that
+  # failed to delete for one reason or another.
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+jobs:
+  teardown:
+    name: Delete pull request stacks in dev
+    runs-on: ubuntu-latest
+    environment: dev
+    if: >
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository && (
+          (github.event.action == 'closed' &&
+            contains(github.event.pull_request.labels.*.name, 'deploy-dev')) ||
+          (github.event.action == 'unlabeled' && github.event.label.name == 'deploy-dev')
+        )
+      )
+    # Shares its group with deploy-dev.yml, so a pull request's teardown waits
+    # for a deploy of the same stack to finish.
+    # The sweep runs outside those groups, so it skips a stack with an update in progress.
+    concurrency:
+      group: deploy-dev-${{ github.event.pull_request.number || 'sweep' }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.deploy_role_arn }}
+          role-session-name: test-teardown
+          aws-region: us-west-2
+
+      - name: Delete stacks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          # Empty for the sweep, which checks every pull request stack.
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # Must match StackSettings.stack_name with TITILER_CMR_STACK_SUFFIX set to pr-<N>.
+          PREFIX: titiler-cmr-${{ vars.stage }}-pr-
+        run: |
+          set -euo pipefail
+
+          # Prints "<name> <status>" per line for the event's own stack, or
+          # for every pull request stack in the sweep.
+          list_stacks() {
+            local match="starts_with(StackName, '${PREFIX}')"
+            if [ -n "$PR_NUMBER" ]; then
+              match="StackName == '${PREFIX}${PR_NUMBER}'"
+            fi
+            aws cloudformation list-stacks --output text \
+              --query "StackSummaries[?StackStatus != 'DELETE_COMPLETE' && ${match}].[StackName, StackStatus]"
+          }
+
+          # Prints "true" when pull request $1 is open with the deploy-dev label.
+          wants_stack() {
+            gh api "repos/$REPO/pulls/$1" \
+              --jq '.state == "open" and any(.labels[]; .name == "deploy-dev")'
+          }
+
+          # set -e does not apply inside an if condition. The && keeps a failed
+          # delete-stack from starting an hour-long wait.
+          delete_stack() {
+            echo "Delete $1"
+            aws cloudformation delete-stack --stack-name "$1" &&
+              aws cloudformation wait stack-delete-complete --stack-name "$1"
+          }
+
+          listing=$(list_stacks)
+          mapfile -t stacks <<< "$listing"
+
+          failed=0
+          for entry in "${stacks[@]}"; do
+            [ -n "$entry" ] || continue
+            read -r name status <<< "$entry"
+            number="${name#"$PREFIX"}"
+
+            if ! [[ "$number" =~ ^[0-9]+$ ]]; then
+              echo "Skip $name: no pull request number"
+            elif [[ "$status" == *_IN_PROGRESS ]]; then
+              echo "Skip $name: $status"
+            elif ! keep=$(wants_stack "$number"); then
+              # The stack stays. The next sweep checks it again.
+              echo "::error::Could not read pull request $number, so $name stays"
+              failed=1
+            elif [ "$keep" = "true" ]; then
+              echo "Keep $name: pull request $number is open with deploy-dev"
+            elif delete_stack "$name"; then
+              echo "- Deleted $name" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Could not delete $name"
+              failed=1
+            fi
+          done
+
+          exit "$failed"

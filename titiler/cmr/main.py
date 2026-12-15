@@ -4,12 +4,13 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import jinja2
-from fastapi import FastAPI, Query, Request
+from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import RedirectResponse
 from httpx2 import Client
 from starlette.middleware.cors import CORSMiddleware
 from starlette.templating import Jinja2Templates
 from titiler.core.dependencies import DatasetParams as RasterioDatasetParams
+from titiler.core.dependencies import create_colormap_dependency
 from titiler.core.dependencies import ExpressionParams
 from titiler.core.errors import DEFAULT_STATUS_CODES, add_exception_handlers
 from titiler.core.factory import (
@@ -27,6 +28,7 @@ from titiler.xarray.dependencies import (
 )
 
 from titiler.cmr import __version__ as titiler_cmr_version
+from titiler.cmr.colormaps import cmap
 from titiler.cmr.compatibility import router as compatibility_router
 from titiler.cmr.credentials import EarthdataTokenProvider, GetS3Credentials
 from titiler.cmr.dependencies import (
@@ -35,7 +37,7 @@ from titiler.cmr.dependencies import (
     RasterioGranuleSearchBackendParams,
     interpolated_xarray_ds_params,
 )
-from titiler.cmr.errors import CMROutage, CMRQueryTimeout
+from titiler.cmr.errors import CMROutage, CMRQueryTimeout, InvalidDatetime
 from titiler.cmr.factory import CMRTilerFactory, granules_router
 from titiler.cmr.legacy import legacy_router
 from titiler.cmr.logger import configure_logging, logger
@@ -211,42 +213,16 @@ tags_metadata = [
 ]
 
 
-app = FastAPI(
-    title=settings.name,
-    openapi_url="/api",
-    docs_url="/api.html",
-    description=description,
-    version=titiler_cmr_version,
-    root_path=settings.root_path,
-    lifespan=lifespan,
-    openapi_tags=tags_metadata,
-)
-
-add_exception_handlers(app, DEFAULT_STATUS_CODES)
-add_exception_handlers(app, MOSAIC_STATUS_CODES)
-add_exception_handlers(app, {CMRQueryTimeout: 504, CMROutage: 502})
-
-# Set all CORS enabled origins
-if settings.cors_origins:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST"],
-        allow_headers=["*"],
-    )
-
-app.add_middleware(CacheControlMiddleware, cachecontrol=settings.cachecontrol)
-app.add_middleware(LoggerMiddleware)
+root_router = APIRouter()
 
 
-@app.get("/docs", include_in_schema=False)
+@root_router.get("/docs", include_in_schema=False)
 def docs_redirect(request: Request) -> RedirectResponse:
     """Redirect /docs to /api.html (Swagger UI)."""
     return RedirectResponse(url=request.url_for("swagger_ui_html"))
 
 
-@app.get(
+@root_router.get(
     "/",
     response_model=Landing,
     response_model_exclude_none=True,
@@ -333,7 +309,7 @@ def landing(
     return data
 
 
-@app.get(
+@root_router.get(
     "/conformance",
     response_model=Conformance,
     response_model_exclude_none=True,
@@ -402,6 +378,10 @@ def conformance(
 
 
 ###############################################################################
+# Custom colormaps (see colormaps.py)
+ColorMapParams = create_colormap_dependency(cmap)
+
+###############################################################################
 # application endpoints
 
 xarray = CMRTilerFactory(
@@ -410,6 +390,7 @@ xarray = CMRTilerFactory(
     reader_dependency=interpolated_xarray_ds_params,
     dataset_dependency=XarrayDatasetParams,
     layer_dependency=ExpressionParams,
+    colormap_dependency=ColorMapParams,
     extensions=[TimeseriesExtension()],
     add_statistics=True,
     add_viewer=True,
@@ -418,7 +399,6 @@ xarray = CMRTilerFactory(
     templates=templates,
     enable_telemetry=settings.telemetry_enabled,
 )
-app.include_router(xarray.router, tags=["Xarray Backend"], prefix="/xarray")
 
 TITILER_CONFORMS_TO.update(xarray.conforms_to)
 
@@ -428,6 +408,7 @@ rasterio = CMRTilerFactory(
     reader_dependency=CMRAssetsParams,
     dataset_dependency=RasterioDatasetParams,
     layer_dependency=CMRAssetsExprParams,
+    colormap_dependency=ColorMapParams,
     assets_accessor_dependency=RasterioGranuleSearchBackendParams,
     extensions=[TimeseriesExtension()],
     add_statistics=True,
@@ -437,45 +418,76 @@ rasterio = CMRTilerFactory(
     templates=templates,
     enable_telemetry=settings.telemetry_enabled,
 )
-app.include_router(rasterio.router, tags=["Rasterio Backend"], prefix="/rasterio")
 
 TITILER_CONFORMS_TO.update(rasterio.conforms_to)
-
-app.include_router(granules_router, tags=["Granules"])
-app.include_router(compatibility_router, tags=["Compatibility"])
-app.include_router(timeseries_router, tags=["Timeseries"])
 
 ###############################################################################
 # TileMatrixSets endpoints
 tms = TMSFactory(templates=templates)
-app.include_router(
-    tms.router,
-    tags=["Tiling Schemes"],
-)
 TITILER_CONFORMS_TO.update(tms.conforms_to)
 
 ###############################################################################
 # Algorithms endpoints
 algorithms = AlgorithmFactory(templates=templates)
-app.include_router(
-    algorithms.router,
-    tags=["Algorithms"],
-)
 TITILER_CONFORMS_TO.update(algorithms.conforms_to)
 
 ###############################################################################
 # Colormaps endpoints
-cmaps = ColorMapFactory(templates=templates)
-app.include_router(
-    cmaps.router,
-    tags=["ColorMaps"],
-)
+cmaps = ColorMapFactory(supported_colormaps=cmap, templates=templates)
 TITILER_CONFORMS_TO.update(cmaps.conforms_to)
 
-###############################################################################
-# Legacy backwards-compatibility redirect routes (must be last so new routes take priority)
-app.include_router(
-    legacy_router,
-    tags=["Legacy (Deprecated)"],
-    include_in_schema=True,
-)
+
+def create_app() -> FastAPI:
+    """Build the titiler-cmr application."""
+    app = FastAPI(
+        title=settings.name,
+        openapi_url="/api",
+        docs_url="/api.html",
+        description=description,
+        version=titiler_cmr_version,
+        root_path=settings.root_path,
+        lifespan=lifespan,
+        openapi_tags=tags_metadata,
+    )
+
+    add_exception_handlers(app, DEFAULT_STATUS_CODES)
+    add_exception_handlers(app, MOSAIC_STATUS_CODES)
+    add_exception_handlers(
+        app, {CMRQueryTimeout: 504, CMROutage: 502, InvalidDatetime: 400}
+    )
+
+    # Set all CORS enabled origins
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_credentials=True,
+            allow_methods=["GET", "POST"],
+            allow_headers=["*"],
+        )
+
+    app.add_middleware(CacheControlMiddleware, cachecontrol=settings.cachecontrol)
+    app.add_middleware(LoggerMiddleware)
+
+    app.include_router(root_router)
+    app.include_router(xarray.router, tags=["Xarray Backend"], prefix="/xarray")
+    app.include_router(rasterio.router, tags=["Rasterio Backend"], prefix="/rasterio")
+    app.include_router(granules_router, tags=["Granules"])
+    app.include_router(compatibility_router, tags=["Compatibility"])
+    app.include_router(timeseries_router, tags=["Timeseries"])
+    app.include_router(tms.router, tags=["Tiling Schemes"])
+    app.include_router(algorithms.router, tags=["Algorithms"])
+    app.include_router(cmaps.router, tags=["ColorMaps"])
+
+    # Legacy backwards-compatibility redirect routes (must be last so new routes
+    # take priority)
+    app.include_router(
+        legacy_router,
+        tags=["Legacy (Deprecated)"],
+        include_in_schema=True,
+    )
+
+    return app
+
+
+app = create_app()

@@ -1,6 +1,7 @@
 """test titiler-cmr app."""
 
 import pytest
+from httpx2 import ConnectError, MockTransport, ReadTimeout
 
 
 def test_landing(app):
@@ -135,3 +136,27 @@ def test_timeseries_non_finite_bounds_returns_422(app):
         },
     )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(ReadTimeout, 504), (ConnectError, 502)],
+    ids=["timeout", "outage"],
+)
+def test_cmr_failure_is_a_gateway_error(client_for, error, status):
+    """A CMR search that fails returns a gateway error, not a 500.
+
+    One that times out returns a 504 (Gateway Timeout), and one that fails on CMR's
+    side returns a 502 (Bad Gateway). A 500 would send whoever investigates to
+    titiler-cmr, although CMR is the one that failed.
+    """
+
+    def fail(request):
+        raise error("CMR failed", request=request)
+
+    response = client_for(MockTransport(fail)).get(
+        "/bbox/-100,40,-90,50/granules",
+        params={"collection_concept_id": "C123-PROV"},
+    )
+
+    assert response.status_code == status

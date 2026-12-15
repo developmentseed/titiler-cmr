@@ -1,6 +1,8 @@
 """API settings."""
 
-from pydantic import Field, field_validator, model_validator
+from typing import Literal, Self
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing_extensions import Annotated
 
@@ -94,6 +96,14 @@ class StackSettings(BaseSettings):
 
     name: str = "titiler-cmr"
     stage: str = "production"
+    # Gives a stage more than one stack, such as one per pull request in dev.
+    # The prefixed name keeps another component's STACK_SUFFIX in a shared
+    # .env file from renaming this stack.
+    stack_suffix: str | None = Field(
+        None,
+        pattern=r"^[A-Za-z0-9-]+$",
+        validation_alias="TITILER_CMR_STACK_SUFFIX",
+    )
 
     owner: str | None = None
     client: str | None = None
@@ -118,4 +128,36 @@ class StackSettings(BaseSettings):
         description="Name of IAM policy to define stack permissions boundary",
     )
 
+    # Docker's layer cache for the Lambda image build, read and written by
+    # buildx: "gha" for the GitHub Actions cache. Unset, the build uses no cache.
+    docker_cache: Literal["gha"] | None = None
+    # The token that buildx reaches the GitHub Actions cache with.
+    actions_runtime_token: SecretStr | None = None
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def stack_name(self) -> str:
+        """The CloudFormation stack name: name, stage and, if set, the suffix."""
+        parts = [self.name, self.stage, self.stack_suffix]
+        return "-".join(part for part in parts if part)
+
+    @model_validator(mode="after")
+    def check_docker_cache_token(self) -> Self:
+        """Fail when the GitHub Actions cache is on without the token to reach it.
+
+        Without the token, buildx skips the cache without an error, so the deploy
+        would pass but run as slowly as one without the cache.
+
+        It checks only the token, because the workflow step that exports the token
+        exports the cache's URLs with it.
+        """
+        token = self.actions_runtime_token
+
+        if self.docker_cache == "gha" and not (token and token.get_secret_value()):
+            raise ValueError(
+                "DOCKER_CACHE='gha' needs ACTIONS_RUNTIME_TOKEN, which GitHub gives "
+                "only to actions, so a workflow step must export it before the deploy"
+            )
+
+        return self

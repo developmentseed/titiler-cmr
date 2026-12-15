@@ -4,6 +4,54 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.0](https://github.com/developmentseed/titiler-cmr/compare/v1.1.9...v1.2.0) (2026-12-15)
+
+
+### Features
+
+* additional spectral index colormaps for HLS ([#388](https://github.com/developmentseed/titiler-cmr/issues/388)) ([1b82661](https://github.com/developmentseed/titiler-cmr/commit/1b826618556e567f41a0b96112f4659d3ab06921))
+
+
+### Bug Fixes
+
+* **deps:** return 422 (Unprocessable Content) instead of 500 from /statistics for a feature with a null geometry (titiler 2.5.0) ([0d19674](https://github.com/developmentseed/titiler-cmr/commit/0d1967492482d7ea558cba0a73cb21f638a4803a))
+* **deps:** return empty statistics instead of 204 from /statistics for a feature without granules (titiler 2.5.0) ([0d19674](https://github.com/developmentseed/titiler-cmr/commit/0d1967492482d7ea558cba0a73cb21f638a4803a))
+
+## [1.1.9](https://github.com/developmentseed/titiler-cmr/compare/v1.1.8...v1.1.9) (2026-12-10)
+
+
+### Bug Fixes
+
+* keep no-step timeseries steps within the temporal range ([#353](https://github.com/developmentseed/titiler-cmr/issues/353)) ([6ead595](https://github.com/developmentseed/titiler-cmr/commit/6ead59501e7ef6549de9a3d1e367fd594c33beb7))
+* return 400 for a malformed temporal used by sel {datetime} ([#374](https://github.com/developmentseed/titiler-cmr/issues/374)) ([9257655](https://github.com/developmentseed/titiler-cmr/commit/92576559adf3c03996dfb5a45eb149b3f6aa02b9)), closes [#358](https://github.com/developmentseed/titiler-cmr/issues/358)
+* return 400 when sel uses {datetime} with open-start temporal ([#385](https://github.com/developmentseed/titiler-cmr/issues/385)) ([150c293](https://github.com/developmentseed/titiler-cmr/commit/150c2935efae9accae6a76210c55c6649ac5b15a)), closes [#380](https://github.com/developmentseed/titiler-cmr/issues/380)
+* send the timeseries GIF as one response body ([#375](https://github.com/developmentseed/titiler-cmr/issues/375)) ([fcdf577](https://github.com/developmentseed/titiler-cmr/commit/fcdf577fd56203fbabf218a859d1a8f43fc7053e))
+
+
+### Performance Improvements
+
+* ask CMR for granules in fewer requests ([#389](https://github.com/developmentseed/titiler-cmr/issues/389)) ([c09d237](https://github.com/developmentseed/titiler-cmr/commit/c09d237e92dcccc4359271a77340c631e362cab7)), closes [#331](https://github.com/developmentseed/titiler-cmr/issues/331)
+
+## [1.1.8](https://github.com/developmentseed/titiler-cmr/compare/v1.1.7...v1.1.8) (2026-12-02)
+
+
+### Bug Fixes
+
+* run the deploy env script in titiler-cmr's project ([#371](https://github.com/developmentseed/titiler-cmr/issues/371)) ([14a8e4b](https://github.com/developmentseed/titiler-cmr/commit/14a8e4b40bfc4d183f738170f86731148b3c9b76)), closes [#370](https://github.com/developmentseed/titiler-cmr/issues/370)
+
+## [1.1.7](https://github.com/developmentseed/titiler-cmr/compare/v1.1.6...v1.1.7) (2026-12-01)
+
+
+### Bug Fixes
+
+* add no-step timeseries steps for SingleDateTime granules ([#351](https://github.com/developmentseed/titiler-cmr/issues/351)) ([d41a32e](https://github.com/developmentseed/titiler-cmr/commit/d41a32e007c53da41adf66c9b7a02922c6f93299)), closes [#336](https://github.com/developmentseed/titiler-cmr/issues/336)
+* encode WebP and JPEG 2000 tiles on Lambda ([#346](https://github.com/developmentseed/titiler-cmr/issues/346)) ([13e7d52](https://github.com/developmentseed/titiler-cmr/commit/13e7d521f9159b70f949b6e79c05fb379b096cfe)), closes [#343](https://github.com/developmentseed/titiler-cmr/issues/343)
+* keep the synthesized template out of deploy logs ([#360](https://github.com/developmentseed/titiler-cmr/issues/360)) ([98065dd](https://github.com/developmentseed/titiler-cmr/commit/98065ddc3bad3d95fcf620392bd11caa8b5eb9a6))
+* leave out empty steps in timeseries statistics ([#347](https://github.com/developmentseed/titiler-cmr/issues/347)) ([bac5632](https://github.com/developmentseed/titiler-cmr/commit/bac563222722b60e32fd76ac8ca1b784f04c4de4))
+* move sync code in async endpoints off of the event loop ([#326](https://github.com/developmentseed/titiler-cmr/issues/326)) ([c49850c](https://github.com/developmentseed/titiler-cmr/commit/c49850cd88b721a4c79b74e3afa169c626740e92))
+* read a temporal datetime without a UTC offset as UTC ([#357](https://github.com/developmentseed/titiler-cmr/issues/357)) ([6a1553f](https://github.com/developmentseed/titiler-cmr/commit/6a1553f0a48161ec44340371e766e5408462c2d0))
+* skip the dataset cache write when the cache is disabled ([#329](https://github.com/developmentseed/titiler-cmr/issues/329)) ([a12b9fd](https://github.com/developmentseed/titiler-cmr/commit/a12b9fd5657cc93c75a7078a0d19ad9d9099cb74))
+
 ## [1.1.6](https://github.com/developmentseed/titiler-cmr/compare/v1.1.5...v1.1.6) (2026-11-18)
 
 

@@ -1,0 +1,6 @@
+# Rules the Dockerfiles break on purpose.
+ignored:
+  # Pinning each apt and dnf package breaks the build once the distribution
+  # drops that version.
+  - DL3008
+  - DL3041

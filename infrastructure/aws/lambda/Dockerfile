@@ -1,14 +1,50 @@
 # syntax=docker/dockerfile:1
-ARG PYTHON_VERSION=3.12
+
+# Builds the Lambda bundle (/asset), which CDK copies out of the final image.
+#
+# The stages are split so that a cached build reruns only what a change
+# affects. Each stage reads only the inputs it needs, and they run from the
+# least often changed (gdal-builder: the GDAL compile) to the most often
+# changed (project: titiler-cmr itself). reqs sits between the lock file and
+# the dependency install: every release changes uv.lock and pyproject.toml,
+# but not what reqs exports, so the install stays cached.
+#
+# A step that reads titiler/ belongs in project. In an earlier stage, every
+# code change would rerun that stage from the step onward.
+
 ARG GDAL_VERSION=3.12.1
 
-# ── Stage 0: capture the unmodified Lambda runtime libs ───────────────────────
-# Used to pin libcurl to the exact version present in the Lambda execution
-# environment, so GDAL is built against — and bundled with — that same version.
-FROM --platform=linux/amd64 public.ecr.aws/lambda/python:${PYTHON_VERSION} AS lambda-base
+# ── lambda-base: the Lambda image ─────────────────────────────────────────────
+# The Lambda image that the other Lambda stages build from, and the source of
+# the libcurl that GDAL builds against. The image's Amazon Linux release, not
+# the date in its tag, decides the versions of the libraries that
+# bundle-builder installs and copies into the bundle.
+FROM public.ecr.aws/lambda/python:3.12.2026.12.14.15@sha256:4483ff234cad0db9d4c251ac52041c5884c16b6fa21529e40b0e050466d410a9 AS lambda-base
 
-# ── Stage 1: build minimal GDAL from source ───────────────────────────────────
-FROM --platform=linux/amd64 public.ecr.aws/amazonlinux/amazonlinux:2023 AS gdal-builder
+FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv
+
+# ── gdal-builder: build minimal GDAL from source ──────────────────────────────
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023.12.20261211.0@sha256:9de81335e303741c2ec502a073ab4a4f8c81f0fca8c9e69331c60f93960d9072 AS gdal-builder
+
+# Fail the build when any command in a pipe fails, not only the last one.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+# GDAL must compile on the Lambda image's Amazon Linux version (e.g., 2023),
+# because a library compiled on a later version needs a newer glibc and fails
+# to load on Lambda. This check enforces it by failing the build when the
+# versions differ. It compares each image's /etc/system-release-cpe up to the
+# version, leaving out the release (e.g., 2027.0.20261204) that some versions
+# add after it. Amazon Linux 2023's file omits the release, so a Lambda image
+# on a later release leaves this check cached. A Lambda image with a different
+# libcurl still reruns the GDAL compile, because GDAL builds against the
+# Lambda image's libcurl.
+COPY --from=lambda-base /etc/system-release-cpe /tmp/lambda-system-release-cpe
+RUN want=$(cut -d: -f1-6 /tmp/lambda-system-release-cpe) \
+    && got=$(cut -d: -f1-6 /etc/system-release-cpe) \
+    && if [ "$got" != "$want" ]; then \
+      echo "gdal-builder runs Amazon Linux ${got##*:}, but the Lambda image runs Amazon Linux ${want##*:}. Pin gdal-builder's amazonlinux image to a ${want##*:}.* tag." >&2; \
+      exit 1; \
+    fi
 
 ARG GDAL_VERSION
 
@@ -31,10 +67,11 @@ RUN dnf install -y \
 # version that will be present in the Lambda execution environment.
 COPY --from=lambda-base /usr/lib64/libcurl.so* /usr/lib64/
 
+# Download, build, and install GDAL, then delete the source and the build tree
+# in the same step, so that neither stays in the step's cached layer.
 RUN curl -fsSL "https://github.com/OSGeo/gdal/releases/download/v${GDAL_VERSION}/gdal-${GDAL_VERSION}.tar.gz" \
-    | tar -xz -C /tmp
-
-RUN cmake \
+    | tar -xz -C /tmp \
+    && cmake \
     -S /tmp/gdal-${GDAL_VERSION} \
     -B /tmp/gdal-build \
     -DCMAKE_INSTALL_PREFIX=/opt/gdal \
@@ -46,6 +83,8 @@ RUN cmake \
     -DGDAL_ENABLE_DRIVER_VRT=ON \
     -DGDAL_ENABLE_DRIVER_PNG=ON \
     -DGDAL_ENABLE_DRIVER_JPEG=ON \
+    -DGDAL_ENABLE_DRIVER_WEBP=ON \
+    -DGDAL_ENABLE_DRIVER_JP2OPENJPEG=ON \
     -DGDAL_USE_CURL=ON \
     -DGDAL_USE_PROJ=ON \
     -DGDAL_USE_GEOS=ON \
@@ -61,15 +100,66 @@ RUN cmake \
     -DGDAL_USE_BLOSC=OFF \
     -DBUILD_TESTING=OFF \
     -DBUILD_APPS=OFF \
-    && cmake --build /tmp/gdal-build -j$(nproc) \
-    && cmake --install /tmp/gdal-build
+    && cmake --build /tmp/gdal-build -j"$(nproc)" \
+    && cmake --install /tmp/gdal-build \
+    && rm -rf /tmp/gdal-build "/tmp/gdal-${GDAL_VERSION}"
 
 
-# ── Stage 2: assemble Lambda package ──────────────────────────────────────────
-FROM --platform=linux/amd64 public.ecr.aws/lambda/python:${PYTHON_VERSION}
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# ── reqs: the dependency set ──────────────────────────────────────────────────
+# The dependency set, without the project. A release changes the project's
+# version in uv.lock and pyproject.toml, but not the files that this stage
+# exports.
+FROM lambda-base AS reqs
+COPY --from=uv /uv /bin/
+WORKDIR /tmp
+COPY uv.lock pyproject.toml ./
+# The Lambda runtime that app.py deploys, e.g., python3.12. The extensions and
+# .pyc files built from this image load only on the same Python version.
+ARG LAMBDA_RUNTIME
+# Fail the build when this image's Python is not the runtime's, because the
+# bundle would then fail every import on Lambda.
+RUN python3 <<'EOF'
+import os, sys
+want = os.environ.get("LAMBDA_RUNTIME", "")
+got = "python%d.%d" % sys.version_info[:2]
+if got != want:
+    sys.exit(f"image runs {got}, but the Lambda function runs {want or '(LAMBDA_RUNTIME unset)'}")
+EOF
+
+# Write the two files that bundle-builder's install reads:
+#
+# - /requirements.txt: the pinned dependencies, without the project.
+# - /exclude-newer: the cooldown from pyproject.toml, e.g., "7 days". uv
+#   applies it to the build dependencies of the packages built from source,
+#   which uv.lock does not pin.
+#
+# A release changes only the project's version, which neither file contains,
+# so the install stays cached. When pyproject.toml does not set exclude-newer,
+# the build fails, rather than installing without the cooldown.
+RUN <<'EOF'
+set -e
+uv export --locked --no-editable --no-dev --extra lambda \
+    --no-emit-project --format requirements.txt -o /requirements.txt
+python3 -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["tool"]["uv"]["exclude-newer"])' \
+    > /exclude-newer
+EOF
+
+
+# ── bundle-builder: GDAL and the dependencies, assembled in /asset ────────────
+FROM lambda-base AS bundle-builder
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+COPY --from=uv /uv /bin/
 COPY --from=gdal-builder /opt/gdal /opt/gdal
 
+# The bundle's copies of these libraries come from the repository of
+# lambda-base's Amazon Linux release (`rpm -q --provides system-release` in the
+# image gives it), which can trail Amazon Linux's security fixes by a month or
+# more. To take a fix sooner, upgrade only the fixed packages from a later
+# release, e.g., 2023.12.20261204, in a step after this one, and remove that
+# step once lambda-base is on that release:
+#
+#   RUN dnf -y --releasever=<release> upgrade <package> && dnf clean all
+#
 RUN dnf install -y \
     gcc gcc-c++ gcc-gfortran \
     patchelf \
@@ -87,34 +177,28 @@ RUN dnf install -y \
 
 WORKDIR /tmp
 
-# ── Step 1: install third-party deps (cached until lockfile changes) ──────────
-# --no-emit-project excludes the titiler-cmr package itself so that changes to
-# the project source don't bust this layer.
-COPY uv.lock .python-version pyproject.toml ./
+# The requirements and the cooldown from reqs. BuildKit keys this copy on the
+# files' content, so a release, which changes neither file, leaves the
+# dependency install cached.
+COPY --from=reqs /requirements.txt /exclude-newer ./
 
 # Build pydantic, rasterio, numpy, pillow, pyproj, and shapely from source.
+# UV_EXCLUDE_NEWER applies the cooldown from reqs to their build dependencies.
 # GDAL_CONFIG points rasterio's build at our minimal GDAL.
 # NPY_BLAS/LAPACK_ORDER="" disables BLAS detection: numpy uses its bundled lapack_lite
 # instead of OpenBLAS, saving ~42MB at the cost of linalg performance (acceptable for Lambda).
 # Building from source for pillow, pyproj, and shapely links against system libs already
 # bundled in shared.libs, eliminating their manylinux *.libs directories (~30MB total).
-RUN uv export --locked --no-editable --no-dev --extra lambda \
-    --no-emit-project --format requirements.txt -o requirements.txt \
-    && GDAL_CONFIG=/opt/gdal/bin/gdal-config \
-       NPY_BLAS_ORDER="" \
-       NPY_LAPACK_ORDER="" \
-       uv pip install \
-           --compile-bytecode \
-           --no-binary pydantic,rasterio,numpy,pillow,pyproj,shapely \
-           --target /asset \
-           -r requirements.txt
-
-# ── Step 2: install project source (busted only by source changes) ────────────
-# --no-deps skips re-installing deps already present in /asset from Step 1.
-COPY titiler/ ./titiler/
-COPY LICENSE README.md ./
-
-RUN uv pip install --no-deps --compile-bytecode --target /asset .
+# --no-cache keeps uv's cache out of the cached layer.
+RUN UV_EXCLUDE_NEWER="$(cat exclude-newer)" \
+    GDAL_CONFIG=/opt/gdal/bin/gdal-config \
+    NPY_BLAS_ORDER="" \
+    NPY_LAPACK_ORDER="" \
+    uv pip install \
+        --no-cache \
+        --no-binary pydantic,rasterio,numpy,pillow,pyproj,shapely \
+        --target /asset \
+        -r requirements.txt
 
 # Bundle PROJ data directory so pyproj can find CRS definitions at runtime.
 # Source-built pyproj doesn't include data; it searches pyproj/proj_dir/share/proj/
@@ -138,6 +222,8 @@ COPY --from=lambda-base /usr/lib64/libcurl.so.4 /asset/libcurl.so.4
 # - libexpat: required by libgdal at runtime
 # - libgfortran/libquadmath: Fortran runtime for numpy's bundled lapack_lite
 #   (no OpenBLAS needed — numpy uses lapack_lite instead, saving ~42MB)
+# '$ORIGIN' stays in single quotes because the loader, not the shell, expands it.
+# hadolint ignore=SC2016
 RUN <<'EOF'
 set -e
 find /asset/rasterio -name '*.so*' -not -type l | xargs -I{} patchelf --set-rpath '$ORIGIN/../shared.libs' {}
@@ -162,30 +248,52 @@ cp -P \
     /asset/shared.libs/
 find /asset/shared.libs -name '*.so*' -not -type l | xargs -I{} patchelf --set-rpath '$ORIGIN' {}
 
+# Store each library once, under its soname, the name that binaries load it by.
+# Lambda rejects a bundle whose unzipped size exceeds 262,144,000 bytes, and
+# CDK's zip follows symlinks, storing a full copy of the file behind each one.
+# Every link that `cp -P` kept would add a copy (libgdal three times), needlessly
+# pushing the bundle toward that limit and leaving less room for new packages.
+for lib in /asset/shared.libs/*; do
+    [ -L "$lib" ] && continue
+    soname=$(patchelf --print-soname "$lib")
+    [ "$(basename "$lib")" = "$soname" ] || mv -f "$lib" "/asset/shared.libs/$soname"
+done
+
+find /asset/shared.libs -maxdepth 1 -type l -delete
+
 cp /usr/lib64/libexpat.so.1 /asset/
 find /usr/lib64 -maxdepth 1 \( -name 'libgfortran.so.5' -o -name 'libquadmath.so.0' \) \
     -exec cp -L {} /asset/ \;
 EOF
 
-# Reduce package size: promote .pyc files alongside their .py sources, then
-# remove source files, caches, test directories, docs, and debug symbols.
-RUN <<'EOF'
-set -e
-cd /asset
-find . -type f -name '*.pyc' | while read f; do
-    n=$(echo $f | sed 's/__pycache__\///' | sed 's/.cpython-[0-9]*//')
-    cp $f $n
-done
-find . -type d -name '__pycache__' -print0 | xargs -0 rm -rf
-find . -type f -name '*.py'        -print0 | xargs -0 rm -f
-find . -type d -name 'tests'       -print0 | xargs -0 rm -rf
-rm -rdf numpy/doc/ bin geos_license Misc boto3* botocore*
-find . -type f -name '*.so*' -exec strip --strip-unneeded {} \;
-EOF
+# Reduce package size: remove docs and other files that the bundle does not
+# need, load Python modules from bytecode alone, then remove debug symbols. The
+# removals run before make-sourceless, so that it compiles only what ships.
+COPY infrastructure/aws/lambda/make-sourceless.sh /usr/local/bin/make-sourceless
+RUN rm -rdf /asset/numpy/doc /asset/bin /asset/geos_license /asset/Misc \
+       /asset/boto3* /asset/botocore* \
+    && make-sourceless /asset \
+    && find /asset -type f -name '*.so*' -exec strip --strip-unneeded {} \;
 
 # Bundle GDAL data files (schemas, SRS definitions) needed by the GDAL drivers
 COPY --from=gdal-builder /opt/gdal/share/gdal /asset/gdal_data
 
-COPY infrastructure/aws/lambda/handler.py /asset/handler.py
 
-CMD ["echo", "hello world"]
+# ── project: titiler-cmr itself ───────────────────────────────────────────────
+# The project alone, in an /asset of its own. The path matches the bundle's,
+# because each .pyc records its source's path.
+FROM lambda-base AS project
+COPY --from=uv /uv /bin/
+COPY infrastructure/aws/lambda/make-sourceless.sh /usr/local/bin/make-sourceless
+WORKDIR /tmp
+COPY pyproject.toml LICENSE README.md ./
+COPY titiler/ ./titiler/
+RUN uv pip install --no-deps --target /asset . \
+    && make-sourceless /asset
+
+
+# ── The Lambda package: /asset, which CDK copies out of this image ────────────
+FROM lambda-base
+COPY --from=bundle-builder /asset /asset
+COPY --from=project /asset/ /asset/
+COPY infrastructure/aws/lambda/handler.py /asset/handler.py

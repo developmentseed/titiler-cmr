@@ -31,6 +31,15 @@ See also the [API documentation](https://staging.openveda.cloud/api/titiler-cmr/
 - Automatic OpenAPI documentation (FastAPI builtin)
 - Example of AWS Lambda / ECS deployment (via CDK)
 
+## Custom colormaps
+
+Besides rio-tiler's built-in colormaps, titiler-cmr ships custom colormaps
+defined in [`titiler/cmr/cmap_data`](https://github.com/developmentseed/titiler-cmr/tree/main/titiler/cmr/cmap_data). These include
+`brgn` (SAVI, MSAVI) and `ndsi`, two of the color ramps USGS uses for HLS
+spectral index layers, both used with `rescale=-1,1`. The other USGS ramps are
+already built in (`brbg`, `puor`, `rdbu`). See the
+[colormap docs](https://github.com/developmentseed/titiler-cmr/blob/main/docs/colormaps.md) for which colormap to use for each index.
+
 ## Installation
 
 To install from sources and run for development, [install `uv`](https://docs.astral.sh/uv/getting-started/installation/) then:
@@ -164,7 +173,17 @@ The environment variables which should be set in the `veda-deploy` AWS secret ar
 
 ### Deployment to a development/test instance
 
-You can trigger a deploy to a "dev" stack (cloudformation stack name should be `titiler-cmr-dev`) in the VEDA SMCE account by labeling a PR with the "deploy-dev" tag. This stack is intended for testing new features.
+A pull request with the "deploy-dev" label gets its own "dev" stack in the VEDA SMCE account, named `titiler-cmr-dev-pr-<number>`. The stack is intended for testing new features.
+
+- The [`deploy-dev`](https://github.com/developmentseed/titiler-cmr/blob/main/.github/workflows/deploy-dev.yml) workflow deploys the stack when the label is added, and again on each push while the label stays.
+- The deployment links to the stack's API from the pull request.
+- The [`deploy-dev-teardown`](https://github.com/developmentseed/titiler-cmr/blob/main/.github/workflows/deploy-dev-teardown.yml) workflow deletes the stack when the pull request closes or loses the label.
+- A daily run of the same workflow deletes any pull request stack whose pull request is not open with the label.
+- Pull requests from forks get no stack.
+
+To deploy a branch to the shared `titiler-cmr-dev` stack, run the `deploy-dev` workflow manually and choose the branch.
+
+The `TITILER_CMR_STACK_SUFFIX` setting gives the stack its `-pr-<number>` suffix. Set it to deploy another stack in the same stage.
 
 ### Local CDK synth validation
 

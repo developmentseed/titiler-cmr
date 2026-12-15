@@ -13,7 +13,7 @@ interactions:
       User-Agent:
       - python-httpx/0.28.1
     method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2036881735-POCLOUD&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00
+    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=100&collection_concept_id=C2036881735-POCLOUD&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00
   response:
     body:
       string: !!binary |
@@ -103,80 +103,8 @@ interactions:
       - cmr.earthdata.nasa.gov
       User-Agent:
       - python-httpx/0.28.1
-      cmr-search-after:
-      - '["pocloud",1728604800000,3264876018]'
     method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2036881735-POCLOUD&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00
-  response:
-    body:
-      string: !!binary |
-        H4sIAAAAAAAA/6tWysgsKVayMtRRKsnPzwYyLHSUMktSc4Fi0bG1AHwUn8IfAAAA
-    headers:
-      Access-Control-Allow-Origin:
-      - '*'
-      Access-Control-Expose-Headers:
-      - CMR-Hits, CMR-Request-Id, X-Request-Id, CMR-Scroll-Id, CMR-Search-After, CMR-Timed-Out,
-        CMR-Shapefile-Original-Point-Count, CMR-Shapefile-Simplified-Point-Count
-      CMR-Hits:
-      - '1'
-      CMR-Request-Id:
-      - 30d1a883-7f7c-4cd2-9334-99b87384aef5
-      CMR-Took:
-      - '18'
-      Connection:
-      - keep-alive
-      Content-Encoding:
-      - gzip
-      Content-MD5:
-      - d36bbd3b1dd311e71f736059a8254a38
-      Content-SHA1:
-      - 3c0f88b7bc262fdcf715e54e46c9a2c20a2775ac
-      Content-Type:
-      - application/vnd.nasa.cmr.umm_results+json;version=1.6.6; charset=utf-8
-      Date:
-      - Fri, 27 Mar 2026 13:42:00 GMT
-      Server:
-      - ServerTokens ProductOnly
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Transfer-Encoding:
-      - chunked
-      Vary:
-      - Accept-Encoding
-      Via:
-      - 1.1 990606ab91bf6503d073ad5fee40784c.cloudfront.net (CloudFront)
-      X-Amz-Cf-Id:
-      - QwFgZIbuvpqFUe0i0moRoqDE41UxelAuVeu3lV4DixcNUkdy8HPA5Q==
-      X-Amz-Cf-Pop:
-      - MSP50-P2
-      X-Cache:
-      - Miss from cloudfront
-      X-Content-Type-Options:
-      - nosniff
-      X-Frame-Options:
-      - SAMEORIGIN
-      X-Request-Id:
-      - QwFgZIbuvpqFUe0i0moRoqDE41UxelAuVeu3lV4DixcNUkdy8HPA5Q==
-      X-XSS-Protection:
-      - 1; mode=block
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      Accept:
-      - '*/*'
-      Accept-Encoding:
-      - gzip, deflate
-      Connection:
-      - keep-alive
-      Host:
-      - cmr.earthdata.nasa.gov
-      User-Agent:
-      - python-httpx/0.28.1
-    method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2623694361-GES_DISC&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00&bounding_box=-100%2C30%2C-90%2C40
+    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=100&collection_concept_id=C2623694361-GES_DISC&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00&bounding_box=-100%2C30%2C-90%2C40
   response:
     body:
       string: !!binary |
@@ -271,80 +199,8 @@ interactions:
       - cmr.earthdata.nasa.gov
       User-Agent:
       - python-httpx/0.28.1
-      cmr-search-after:
-      - '["ges_disc",1728680400000,3263964312]'
     method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2623694361-GES_DISC&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00&bounding_box=-100%2C30%2C-90%2C40
-  response:
-    body:
-      string: !!binary |
-        H4sIAAAAAAAA/6tWysgsKVaystBRKsnPz1ayMjbUUcosSc0FikXH1gIAy3OuPx8AAAA=
-    headers:
-      Access-Control-Allow-Origin:
-      - '*'
-      Access-Control-Expose-Headers:
-      - CMR-Hits, CMR-Request-Id, X-Request-Id, CMR-Scroll-Id, CMR-Search-After, CMR-Timed-Out,
-        CMR-Shapefile-Original-Point-Count, CMR-Shapefile-Simplified-Point-Count
-      CMR-Hits:
-      - '8'
-      CMR-Request-Id:
-      - 6e4cfdf6-f246-4307-98fe-3abd9c9b0579
-      CMR-Took:
-      - '32'
-      Connection:
-      - keep-alive
-      Content-Encoding:
-      - gzip
-      Content-MD5:
-      - 0fa3c020eca86c7d1605c05668c612d7
-      Content-SHA1:
-      - ecc944817109ca4f5ed663bf89c3c93b1583c008
-      Content-Type:
-      - application/vnd.nasa.cmr.umm_results+json;version=1.6.6; charset=utf-8
-      Date:
-      - Fri, 27 Mar 2026 13:42:00 GMT
-      Server:
-      - ServerTokens ProductOnly
-      Strict-Transport-Security:
-      - max-age=31536000; includeSubDomains; preload
-      Transfer-Encoding:
-      - chunked
-      Vary:
-      - Accept-Encoding
-      Via:
-      - 1.1 1fbbcee3d0a9a9f2dd5bf10778d22654.cloudfront.net (CloudFront)
-      X-Amz-Cf-Id:
-      - n1vx4XwPxAMv9BRCPvFlXKIdpuHZGxT2SI7J3TTkOz0ohnEg6iU5OA==
-      X-Amz-Cf-Pop:
-      - MSP50-P2
-      X-Cache:
-      - Miss from cloudfront
-      X-Content-Type-Options:
-      - nosniff
-      X-Frame-Options:
-      - SAMEORIGIN
-      X-Request-Id:
-      - n1vx4XwPxAMv9BRCPvFlXKIdpuHZGxT2SI7J3TTkOz0ohnEg6iU5OA==
-      X-XSS-Protection:
-      - 1; mode=block
-    status:
-      code: 200
-      message: OK
-- request:
-    body: ''
-    headers:
-      Accept:
-      - '*/*'
-      Accept-Encoding:
-      - gzip, deflate
-      Connection:
-      - keep-alive
-      Host:
-      - cmr.earthdata.nasa.gov
-      User-Agent:
-      - python-httpx/0.28.1
-    method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2623694361-GES_DISC&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00&bounding_box=1%2C1%2C1%2C1
+    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=100&collection_concept_id=C2623694361-GES_DISC&temporal=2024-10-11T00%3A00%3A01%2B00%3A00%2F2024-10-11T23%3A59%3A59%2B00%3A00&bounding_box=1%2C1%2C1%2C1
   response:
     body:
       string: !!binary |

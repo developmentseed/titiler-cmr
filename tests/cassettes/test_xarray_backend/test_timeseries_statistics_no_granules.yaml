@@ -13,7 +13,7 @@ interactions:
       user-agent:
       - python-httpx2/2.16.0
     method: GET
-    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=20&collection_concept_id=C2036881735-POCLOUD&temporal=2001-01-01T00%3A00%3A00%2B00%3A00%2F2001-01-02T00%3A00%3A00%2B00%3A00
+    uri: https://cmr.earthdata.nasa.gov/search/granules.umm_json?page_size=100&collection_concept_id=C2036881735-POCLOUD&temporal=2001-01-01T00%3A00%3A00%2B00%3A00%2F2001-01-02T00%3A00%3A00%2B00%3A00
   response:
     body:
       string: '{"hits":0,"took":18,"items":[]}'

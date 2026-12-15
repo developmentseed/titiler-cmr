@@ -1,7 +1,6 @@
 name: CDK Deploy Dev Workflow
 
 permissions:
-  id-token: write
   contents: read
 
 on:
@@ -11,34 +10,56 @@ on:
         description: "Branch to deploy"
         required: true
         default: "main"
+  # A pull request with the deploy-dev label gets its own stack.
+  # deploy-dev-teardown.yml destroys the stack when the pull request closes or
+  # loses the label.
   pull_request:
-    types: [labeled, synchronize]
+    types: [opened, labeled, synchronize, reopened]
 
 jobs:
   deploy:
     name: Deploy to dev
     runs-on: ubuntu-latest
-    environment: dev
+    permissions:
+      id-token: write
+      contents: read
+    environment:
+      name: dev
+      url: ${{ steps.deploy.outputs.endpoint }}
+    # A pull request from a fork gets no stack, because its workflows get no
+    # secrets. Adding another label does not deploy again.
     if: >
-      github.event_name != 'pull_request' ||
-      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'deploy-dev'))
+      github.event_name != 'pull_request' || (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(github.event.pull_request.labels.*.name, 'deploy-dev') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'deploy-dev')
+      )
+    # A cancelled deploy can leave its stack mid-update, so queue deploys to the
+    # same stack. The teardown workflow joins the same group.
+    concurrency:
+      group: deploy-dev-${{ github.event.pull_request.number || 'shared' }}
+      cancel-in-progress: false
 
     steps:
-      - name: Determine branch to deploy
+      - name: Determine branch and stack to deploy
         id: set_branch
         env:
           # Prevent script injection, since refs/branches can be potentially malicious text.
           # See https://docs.github.com/en/actions/reference/security/secure-use#good-practices-for-mitigating-script-injection-attacks
           INPUT_BRANCH: ${{ github.event.inputs.branch }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            echo "branch=$INPUT_BRANCH" >> $GITHUB_OUTPUT
+            echo "branch=$INPUT_BRANCH" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" == "pull_request" ]; then
-            echo "branch=$HEAD_REF" >> $GITHUB_OUTPUT
+            # The commit that triggered this run, not the branch's latest.
+            echo "branch=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+            # Gives the stack the name titiler-cmr-<stage>-pr-<number>.
+            echo "TITILER_CMR_STACK_SUFFIX=pr-$PR_NUMBER" >> "$GITHUB_ENV"
           else
-            echo "branch=$REF_NAME" >> $GITHUB_OUTPUT
+            echo "branch=$REF_NAME" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Checkout
@@ -48,13 +69,25 @@ jobs:
           persist-credentials: false
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.deploy_role_arn }}
           role-session-name: test-deploy
           aws-region: us-west-2
 
+      # Lets the Lambda image build reuse what earlier deploys cached, instead
+      # of compiling GDAL and the Python dependencies on every deploy. GitHub
+      # gives the cache's URL and token (the ACTIONS_* variables) only to
+      # actions, so this step exports them for the docker build that CDK runs.
+      # Every later step gets the token too, including the dependency installs,
+      # which could then write the cache. That adds no target they cannot
+      # already reach, because they also get the deploy role's AWS credentials
+      # and only dev deploys read this cache.
+      - name: Expose the GitHub Actions cache to Docker
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+
       - name: Run titiler-cmr deployment
+        id: deploy
         # zizmor prefers $/ to ./ because ./ runs whatever copy of the action
         # is on disk, which an earlier step could swap out. We want that here,
         # because Checkout puts the copy from "Branch to deploy" on disk. $/
@@ -64,6 +97,16 @@ jobs:
           dir: "./infrastructure/aws"
           env_aws_secret_name: ""
         env:
+          # Read and write the Lambda image's layers in the GitHub Actions
+          # cache, so a deploy rebuilds only the layers its changes affect.
+          #
+          # When a deploy fails with "failed to compute cache key: ... not
+          # found" or "BlobNotFound", or its "exporting to GitHub Actions Cache"
+          # section logs an ERROR on consecutive deploys, run
+          # `gh cache delete --all`, then deploy again. The next build starts
+          # from an empty cache and writes a fresh index. The command also
+          # deletes uv's and npm's caches, which their next runs fill again.
+          DOCKER_CACHE: gha
           STAGE: ${{ vars.stage }}
           TITILER_CMR_EARTHDATA_USERNAME: ${{ vars.earthdata_username }}
           TITILER_CMR_EARTHDATA_PASSWORD: ${{ secrets.earthdata_password }}

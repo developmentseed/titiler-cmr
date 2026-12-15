@@ -273,6 +273,8 @@ def test_timeseries_gif(
 
     assert response.status_code == 200
     assert response.headers["content-type"] == TimeseriesMediaType.gif
+    # The GIF is sent whole, not streamed line by line (#327).
+    assert response.headers["content-length"] == str(len(response.content))
     # Identical frames merge into one, so two frames show that the steps
     # returned different images.
     assert Image.open(io.BytesIO(response.content)).n_frames == 2
@@ -542,3 +544,80 @@ def test_timeseries_bbox_limit(
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    "temporal,message",
+    [
+        ("not-a-date", "Invalid datetime not-a-date"),
+        (
+            "2024-01-01/2024-01-02/2024-01-03",
+            "Invalid datetime: 2024-01-01/2024-01-02/2024-01-03",
+        ),
+    ],
+)
+def test_sel_datetime_with_malformed_temporal_is_400(app, temporal, message) -> None:
+    """A `temporal` that can't fill in `{datetime}` in `sel` is a client error."""
+    response = app.get(
+        "/xarray/point/0,0",
+        params={
+            "collection_concept_id": "C1996881146-POCLOUD",
+            "variables": "analysed_sst",
+            "sel": "time={datetime}",
+            "temporal": temporal,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == message
+
+
+@pytest.mark.parametrize(
+    "params,message",
+    [
+        (
+            {"temporal": "/2024-01-01T23:59:59Z"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": "../2024-01-01T23:59:59Z"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": "/"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": ".."},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"datetime": "/2024-01-01T23:59:59Z"},
+            "A 'temporal' parameter with a start datetime is required when 'sel' uses '{datetime}'",
+        ),
+        (
+            {"temporal": ""},
+            "A 'temporal' parameter is required",
+        ),
+        (
+            {},
+            "A 'temporal' parameter is required",
+        ),
+    ],
+)
+def test_sel_datetime_with_missing_or_open_start_temporal_is_400(
+    app, params, message
+) -> None:
+    """Missing or open-start `temporal` with `{datetime}` in `sel` returns 400."""
+    response = app.get(
+        "/xarray/point/0,0",
+        params={
+            "collection_concept_id": "C1276812863-GES_DISC",
+            "variables": "T2M",
+            "sel": "time=nearest::{datetime}",
+            **params,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == message
