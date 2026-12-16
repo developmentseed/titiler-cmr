@@ -216,6 +216,9 @@ imported and the Lambda function has `Tracing.DISABLED`. When enabled, the CDK s
 the X-Ray native OTLP ingestion endpoint (`xray:PutSpans`, `xray:PutSpansForIndexing`,
 `xray:PutTraceSegments`, `xray:PutTelemetryRecords`).
 
+The OTLP endpoint only accepts spans once CloudWatch Transaction Search is enabled in the
+account and region. See [AWS account setup: Transaction Search](#aws-account-setup-transaction-search).
+
 ### Instrumentation setup
 
 The entire OTEL setup lives behind the `TITILER_CMR_TELEMETRY_ENABLED` setting and an
@@ -235,10 +238,16 @@ Three instrumentors are activated:
 
 ### Trace export
 
-Spans are exported synchronously via `SimpleSpanProcessor` (not `BatchSpanProcessor`).
-`SimpleSpanProcessor` has no background flush thread, which is correct for Lambda: the export
-HTTP call completes before the invocation returns, and there is no thread to lose during a
-SnapStart snapshot or freeze.
+Spans are exported via `BatchSpanProcessor`, which runs exports on a background worker
+thread rather than inline in `span.end()`. Exporting inline would block the asyncio event loop
+for an HTTPS round-trip per span, and endpoints that fan out many concurrent httpx
+sub-requests (e.g. `/timeseries`) would serialize behind those exports.
+
+Because Lambda freezes the execution environment as soon as the handler returns, buffered
+spans would otherwise sit in the queue until the next invocation (or be lost). The
+`lambda_handler` wrapper therefore calls `force_flush()` on the tracer provider after Mangum
+has produced the response and before returning, with a 5 second timeout so a slow X-Ray
+endpoint cannot push the invocation past the function timeout.
 
 The exporter sends OTLP/protobuf to X-Ray's native OTLP endpoint
 (`https://xray.{region}.amazonaws.com/v1/traces`). Requests are signed with AWS SigV4 using
@@ -287,3 +296,28 @@ during request handling), this field is derived from the `otelTraceID` injected 
 outside an active span (cold start, background tasks), it falls back to `_X_AMZN_TRACE_ID` from
 the environment. The `otelTraceID` and `otelSpanID` fields are also emitted as separate fields
 on every in-span log record.
+
+## AWS account setup: Transaction Search
+
+X-Ray's OTLP endpoint only accepts spans when
+[CloudWatch Transaction Search](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Transaction-Search.html)
+is enabled in the account and region. Without it, no traces appear and the function logs
+`OTLP export failed: status=... body=...` on each export.
+
+Transaction Search is an account-wide, per-region setting, so an account administrator must
+enable it. It is not managed by titiler-cmr's CDK stack since whichever stack owns this setting
+controls tracing for every service in the region. We recommend enabling it with the CLI or
+console by following
+[Enable Transaction Search](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Enable-TransactionSearch.html).
+The documentation also explains how to enable it using CloudFormation which might be preferable
+if you have a single account-wide configuration stack.
+
+Once enabled:
+
+- Spans from every service in the account and region, including segments sent with `PutTraceSegments`, are stored in
+  the shared `aws/spans` log group. Its retention defaults to never expire, so set it explicitly (classic X-Ray keeps
+  30 days).
+- Billing moves from per-trace to span ingestion and indexing.
+
+To verify, check that the `OTLP export failed` errors stop, then look up a log record's `xray_trace_id` in
+Transaction Search.
