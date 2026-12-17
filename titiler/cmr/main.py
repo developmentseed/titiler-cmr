@@ -340,21 +340,7 @@ def conformance(
         Conformance classes which the server conforms to.
 
     """
-    data = {
-        "conformsTo": sorted(
-            [
-                "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core",
-                "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/landing-page",
-                "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/json",
-                "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/html",
-                "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30",
-                "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/core",
-                "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/oas30",
-                "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/tileset",
-                "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf/tilesets-list",
-            ]
-        )
-    }
+    data = {"conformsTo": sorted(TITILER_CONFORMS_TO)}
 
     if f:
         output_type = MediaType[f]
