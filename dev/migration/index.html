@@ -1357,8 +1357,11 @@ paths.</p>
 </ul>
 <h2 id="new-routes">New routes<a class="headerlink" href="#new-routes" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>/granules</code> endpoints: returns granule search results. The <code>f</code> parameter controls response format: <code>json</code> returns a plain list
-  of asset URLs, <code>geojson</code> returns a GeoJSON FeatureCollection with granule footprints.</li>
+<li><code>/granules</code> endpoints (<code>/bbox/{minx},{miny},{maxx},{maxy}/granules</code>, <code>/point/{lon},{lat}/granules</code> and
+  <code>/tiles/{tileMatrixSetId}/{z}/{x}/{y}/granules</code>): returns granule search results. The <code>f</code> parameter
+  controls response format: <code>json</code> returns a list of granule objects built from each granule's
+  UMM-G record in CMR (fields such as <code>id</code>, <code>granule_ur</code>, <code>temporal_extent</code>, <code>related_urls</code>),
+  <code>geojson</code> returns a GeoJSON FeatureCollection with granule footprints.</li>
 </ul>
 
 
