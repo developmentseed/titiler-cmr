@@ -89,6 +89,19 @@ def test_conformance(app):
     assert "Conformance" in response.text
 
 
+def test_conformance_lists_the_classes_the_factories_declare(app):
+    """/conformance returns the classes the tiler factories declare (#383)."""
+    from titiler.cmr.main import TITILER_CONFORMS_TO
+
+    conforms_to = app.get("/conformance").json()["conformsTo"]
+    assert conforms_to == sorted(TITILER_CONFORMS_TO)
+
+    tiles = "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf"
+    for image_format in ("png", "jpeg", "tiff"):
+        assert f"{tiles}/{image_format}" in conforms_to
+    assert f"{tiles}/oas30" not in conforms_to
+
+
 @pytest.mark.parametrize(
     "bbox",
     ["a,b,c,d", "1,2,3", "1,2,3,4,5", "1,2,3,nan", "1_0,0,20,10", "-100, 40, -90, 50"],
