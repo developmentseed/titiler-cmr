@@ -139,6 +139,25 @@ def _parse_cmr_response[M: BaseModel](response: Response, model: type[M]) -> M:
         ) from e
 
 
+def _cmr_temporal(temporal: str) -> str:
+    """Write an open interval's ``..`` start or end as CMR expects it: empty.
+
+    ``temporal`` accepts ``..`` for an open start or end, as OGC APIs do, but
+    CMR rejects it with an HTTP 422 response and takes an empty start or end
+    instead.
+
+    Examples:
+        >>> _cmr_temporal("2024-01-01T00:00:00Z/..")
+        '2024-01-01T00:00:00Z/'
+        >>> _cmr_temporal("../2024-01-01T00:00:00Z")
+        '/2024-01-01T00:00:00Z'
+    """
+    parts = temporal.split("/")
+    if len(parts) != 2:
+        return temporal
+    return "/".join("" if part == ".." else part for part in parts)
+
+
 def _build_granule_params(
     search_params: GranuleSearch,
     geometry: Geometry | None,
@@ -149,6 +168,8 @@ def _build_granule_params(
     sort_keys = dumped.pop("sort_key", None)
     attributes = dumped.pop("attribute", None)
     params: dict[str, Any] = {"page_size": page_size, **dumped}
+    if "temporal" in params:
+        params["temporal"] = _cmr_temporal(params["temporal"])
     if sort_keys:
         params["sort_key[]"] = sort_keys
     if attributes:
