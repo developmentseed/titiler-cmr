@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.1](https://github.com/developmentseed/titiler-cmr/compare/v1.2.0...v1.2.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* reject an items_limit below 1 with 422 ([#408](https://github.com/developmentseed/titiler-cmr/issues/408)) ([828aadf](https://github.com/developmentseed/titiler-cmr/commit/828aadf663b0a3e73b9ad0b82ebd93f44a553b91)), closes [#391](https://github.com/developmentseed/titiler-cmr/issues/391)
+
+
+### Documentation
+
+* add information on enabling trace export backend for AWS ([#407](https://github.com/developmentseed/titiler-cmr/issues/407)) ([ae2e92c](https://github.com/developmentseed/titiler-cmr/commit/ae2e92c90d89c96764f913f57ef20384587777bd))
+* say /granules returns granule objects for f=json ([#409](https://github.com/developmentseed/titiler-cmr/issues/409)) ([7c2c7ef](https://github.com/developmentseed/titiler-cmr/commit/7c2c7ef7d563e28cf792b4a9cca73edd2ec18d0f)), closes [#390](https://github.com/developmentseed/titiler-cmr/issues/390)
+
 ## [1.2.0](https://github.com/developmentseed/titiler-cmr/compare/v1.1.9...v1.2.0) (2026-12-15)
 
 
