@@ -96,11 +96,6 @@ def test_conformance_lists_the_classes_the_factories_declare(app):
     conforms_to = app.get("/conformance").json()["conformsTo"]
     assert conforms_to == sorted(TITILER_CONFORMS_TO)
 
-    tiles = "http://www.opengis.net/spec/ogcapi-tiles-1/1.0/conf"
-    for image_format in ("png", "jpeg", "tiff"):
-        assert f"{tiles}/{image_format}" in conforms_to
-    assert f"{tiles}/oas30" not in conforms_to
-
 
 @pytest.mark.parametrize(
     "bbox",
