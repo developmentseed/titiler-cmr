@@ -1006,3 +1006,63 @@ async def test_timeseries_answers_other_requests_during_cmr_lookup(
 
     assert response.status_code == 404, response.text
     assert answered_during_lookup == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "url", "body"),
+    [
+        (
+            "POST",
+            "/xarray/timeseries/statistics",
+            {
+                "type": "Feature",
+                "properties": {},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
+                },
+            },
+        ),
+        ("GET", "/xarray/timeseries/bbox/0,0,1,1.gif", None),
+    ],
+    ids=["statistics", "gif"],
+)
+async def test_xarray_timeseries_accepts_a_temporal_list_with_sel(
+    method, url, body
+) -> None:
+    """A `temporal` list works with `sel` on the xarray timeseries routes (#399).
+
+    Each step's request fills `{datetime}` with its own instant, so the route
+    itself must not parse the whole list as one datetime.
+    """
+
+    def cmr(request):
+        # No collection matches, so the request ends after the parameters parse.
+        return Response(200, json={"hits": 0, "items": []})
+
+    from titiler.cmr.main import xarray as xarray_factory
+
+    app = FastAPI()
+    app.include_router(xarray_factory.router, prefix="/xarray")
+    app.state.client = Client(
+        base_url=CMR_GRANULE_SEARCH_API, transport=MockTransport(cmr)
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        response = await client.request(
+            method,
+            url,
+            params={
+                "collection_concept_id": "C0000000000-TEST",
+                "variables": "o3",
+                "sel": ["time=nearest::{datetime}", "lev=1000"],
+                "temporal": "2021-10-10T00:00:00Z,2021-12-10T00:00:00Z",
+            },
+            json=body,
+        )
+
+    assert "Invalid datetime" not in response.text
+    assert response.status_code == 404, response.text

@@ -17,7 +17,7 @@ import asyncio
 import io
 import logging
 import os
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
 from enum import Enum
@@ -52,7 +52,12 @@ from titiler.core.models.mapbox import TileJSON
 from titiler.core.resources.enums import ImageType
 from titiler.core.resources.responses import GeoJSONResponse
 
-from titiler.cmr.dependencies import GranuleSearch, GranuleSearchParams
+from titiler.cmr.dependencies import (
+    CMRXarrayExprParams,
+    GranuleSearch,
+    GranuleSearchParams,
+    interpolated_xarray_ds_params,
+)
 from titiler.cmr.errors import InvalidDatetime
 from titiler.cmr.factory import CMRTilerFactory
 from titiler.cmr.logger import logger
@@ -67,6 +72,21 @@ from titiler.cmr.utils import (
 )
 
 settings = ApiSettings()
+
+
+def _timeseries_reader_dependency(factory: CMRTilerFactory) -> Callable[..., Any]:
+    """The reader dependency the timeseries routes declare.
+
+    The routes forward the request's parameters to each step and never read
+    the reader parameters themselves. Each step's request fills a `sel`
+    `{datetime}` template with its own instant, so the routes declare the
+    parameters `interpolated_xarray_ds_params` wraps instead: it parses the
+    whole `temporal`, which fails for a list of instants (#399).
+    """
+    if factory.reader_dependency is interpolated_xarray_ds_params:
+        return CMRXarrayExprParams
+    return factory.reader_dependency
+
 
 # this section should eventually get moved to titiler.extensions.timeseries
 timeseries_img_endpoint_params: Dict[str, Any] = {
@@ -720,7 +740,7 @@ class TimeseriesExtension(FactoryExtension):
             query=Depends(timeseries_cmr_query_no_bbox),
             coord_crs=Depends(CoordCRSParams),
             dst_crs=Depends(DstCRSParams),
-            reader_params=Depends(factory.reader_dependency),
+            reader_params=Depends(_timeseries_reader_dependency(factory)),
             dataset_params=Depends(factory.dataset_dependency),
             layer_params=Depends(factory.layer_dependency),
             post_process=Depends(factory.process_dependency),
@@ -825,7 +845,7 @@ class TimeseriesExtension(FactoryExtension):
                 Optional[int],
                 Query(description="Overwrite default maxzoom."),
             ] = None,
-            reader_params=Depends(factory.reader_dependency),
+            reader_params=Depends(_timeseries_reader_dependency(factory)),
             dataset_params=Depends(factory.dataset_dependency),
             layer_params=Depends(factory.layer_dependency),
             post_process=Depends(available_algorithms.dependency),
@@ -893,7 +913,7 @@ class TimeseriesExtension(FactoryExtension):
             ] = 10,
             coord_crs=Depends(CoordCRSParams),
             dst_crs=Depends(DstCRSParams),
-            reader_params=Depends(factory.reader_dependency),
+            reader_params=Depends(_timeseries_reader_dependency(factory)),
             dataset_params=Depends(factory.dataset_dependency),
             layer_params=Depends(factory.layer_dependency),
             post_process=Depends(factory.process_dependency),
