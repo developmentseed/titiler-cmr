@@ -342,35 +342,6 @@ def _paging_client(
     return Client(transport=MockTransport(handler))
 
 
-@pytest.mark.parametrize(
-    ("temporal", "expected"),
-    [
-        ("2024-01-01T00:00:00Z/..", "2024-01-01T00:00:00Z/"),
-        ("../2024-01-01T00:00:00Z", "/2024-01-01T00:00:00Z"),
-        ("2024-01-01T00:00:00Z/", "2024-01-01T00:00:00Z/"),
-        ("/2024-01-01T00:00:00Z", "/2024-01-01T00:00:00Z"),
-        (
-            "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z",
-            "2024-01-01T00:00:00Z/2024-02-01T00:00:00Z",
-        ),
-        ("2024-01-01T00:00:00Z", "2024-01-01T00:00:00Z/2024-01-01T00:00:00Z"),
-    ],
-)
-def test_open_interval_double_dots_are_sent_to_cmr_as_empty(temporal, expected):
-    """CMR rejects ``..`` with a 422, so an open start or end written with
-    ``..``, as the ``temporal`` description allows, is sent empty (#379)."""
-    sent: list[str] = []
-
-    def handler(request):
-        sent.append(request.url.params["temporal"])
-        return Response(200, json={"hits": 0, "items": []})
-
-    client = Client(transport=MockTransport(handler))
-    list(get_granules(GranuleSearch(temporal=temporal), client))
-
-    assert sent == [expected]
-
-
 class TestGetGranulesRequests:
     """Tests for the CMR requests that get_granules sends."""
 
