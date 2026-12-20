@@ -11,7 +11,8 @@ import pytest
 import xarray as xr
 from titiler.core.errors import BadRequestError
 
-from titiler.cmr.reader import get_variables
+from titiler.cmr.models import Granule, GranuleSpatialExtent, RelatedUrl
+from titiler.cmr.reader import MultiBaseGranuleReader, get_variables
 
 
 def test_unknown_variable_raises() -> None:
@@ -117,3 +118,60 @@ def test_open_dataset_with_cache_disabled(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 0, result.stderr
+
+
+def _cog_granule() -> Granule:
+    """A granule with one GeoTIFF, over HTTPS and in S3."""
+    return Granule(
+        id="G1234-TEST",
+        granule_ur="ECO_L4T_ESI.tif",
+        collection_concept_id="C1234-TEST",
+        related_urls=[
+            RelatedUrl(**{"URL": "https://example.com/ESI.tif", "Type": "GET DATA"}),
+            RelatedUrl(
+                **{"URL": "s3://bucket/ESI.tif", "Type": "GET DATA VIA DIRECT ACCESS"}
+            ),
+        ],
+        spatial_extent=GranuleSpatialExtent.model_validate(
+            {
+                "HorizontalSpatialDomain": {
+                    "Geometry": {
+                        "BoundingRectangles": [
+                            {
+                                "WestBoundingCoordinate": -120,
+                                "EastBoundingCoordinate": -119,
+                                "NorthBoundingCoordinate": 37,
+                                "SouthBoundingCoordinate": 36,
+                            }
+                        ]
+                    }
+                }
+            }
+        ),
+    )
+
+
+def test_https_read_sends_the_earthdata_token() -> None:
+    """An HTTPS read gives GDAL the Earthdata Login token as a bearer header."""
+    reader = MultiBaseGranuleReader(_cog_granule(), auth_token="secret")
+    asset = reader.get_asset_list()[0]
+
+    info = reader._get_asset_info(asset)
+
+    assert info["url"] == "https://example.com/ESI.tif"
+    assert info["env"] == {"GDAL_HTTP_HEADERS": "Authorization: Bearer secret"}
+
+
+@pytest.mark.parametrize(("s3_access", "auth_token"), [(False, None), (True, "secret")])
+def test_read_without_https_token_sends_no_header(
+    s3_access: bool, auth_token: str | None
+) -> None:
+    """S3 reads, and HTTPS reads without a token, set no HTTP header."""
+    reader = MultiBaseGranuleReader(
+        _cog_granule(), s3_access=s3_access, auth_token=auth_token
+    )
+    asset = reader.get_asset_list()[0]
+
+    info = reader._get_asset_info(asset)
+
+    assert "GDAL_HTTP_HEADERS" not in info["env"]
