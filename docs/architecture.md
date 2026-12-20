@@ -141,6 +141,9 @@ set, exactly one credential object is created depending on `EARTHDATA_S3_DIRECT_
   from `https://urs.earthdata.nasa.gov/api/users/find_or_create_token` on demand, caching the
   result until within 5 minutes of expiry (`TOKEN_REFRESH_BUFFER`). Thread-safe; a single instance
   is shared across requests.
+  Both readers send the token with their HTTPS reads: `open_dataset` as an `Authorization`
+  header of the obstore client, and `MultiBaseGranuleReader` as `GDAL_HTTP_HEADERS` in the
+  rasterio environment of each asset.
 - **`s3_access=True`**: a `GetS3Credentials(username, password)` instance is stored at
   `app.state.get_s3_credentials`. It caches one `NasaEarthdataCredentialProvider` (from
   `obstore.auth.earthdata`) per S3-credentials endpoint URL in a plain dict protected by a

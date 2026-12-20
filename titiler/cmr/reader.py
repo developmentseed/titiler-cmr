@@ -413,12 +413,13 @@ class MultiBaseGranuleReader(MultiBaseReader):
         )
 
     def _get_asset_info(self, asset: str | AssetWithOptions) -> AssetInfo:
-        """Build an AssetInfo for a named asset, injecting S3 credentials if available.
+        """Build an AssetInfo for a named asset, injecting credentials if available.
 
         Looks up the asset in the granule, resolves the appropriate URL (S3
         direct or HTTPS), determines the GDAL media type from the file
         extension, and wraps live S3 credentials in an ``AWSSession`` if a
-        credential provider is configured.
+        credential provider is configured. For an HTTPS read with an
+        Earthdata Login token, GDAL sends the token as a bearer header.
 
         Args:
             asset: Asset key string; must be present in ``self.assets``.
@@ -455,6 +456,8 @@ class MultiBaseGranuleReader(MultiBaseReader):
                     aws_session_token=creds["token"],
                 )
             }
+        elif not self.s3_access and self.auth_token:
+            env = {"GDAL_HTTP_HEADERS": f"Authorization: Bearer {self.auth_token}"}
 
         info = AssetInfo(
             name=asset,
