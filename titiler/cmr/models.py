@@ -436,7 +436,15 @@ class Granule(BaseModel):
         """Extract assets from granule related URLs, optionally filtered by regex."""
         _assets: dict[str, dict] = defaultdict(dict)
 
-        # Restrict to canonical filenames from DataGranule when available
+        data_urls = [
+            ru
+            for ru in self.related_urls
+            if ru.type in ("GET DATA VIA DIRECT ACCESS", "GET DATA")
+        ]
+
+        # Restrict to canonical filenames from DataGranule when available. The
+        # names are ignored when they match none of the linked files: a stale
+        # list (e.g. a previous version's names) must not hide the granule's data.
         canonical_names: set[str] | None = None
         if self.data_granule:
             names = {
@@ -444,13 +452,10 @@ class Granule(BaseModel):
                 for info in self.data_granule.archive_and_distribution_information
                 if info.name != "Not provided"
             }
-            if names:
+            if names & {ru.url.split("/")[-1] for ru in data_urls}:
                 canonical_names = names
 
-        for ru in self.related_urls:
-            if ru.type not in ("GET DATA VIA DIRECT ACCESS", "GET DATA"):
-                continue
-
+        for ru in data_urls:
             root, extension = os.path.splitext(ru.url)
             file = root.split("/")[-1]
 
