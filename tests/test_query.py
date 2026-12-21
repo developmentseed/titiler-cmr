@@ -554,6 +554,51 @@ class TestCMRErrorResponses:
         assert exc_info.value.status_code == 400
         assert exc_info.value.detail == body
 
+    def test_429_is_retried_after_retry_after(self, monkeypatch):
+        """A 429 from CMR's search proxy is retried once, after its Retry-After."""
+        sleeps = []
+        monkeypatch.setattr("titiler.cmr.query.time.sleep", sleeps.append)
+        responses = iter(
+            [
+                Response(429, headers={"Retry-After": "5"}, json={"errors": ["busy"]}),
+                Response(200, json={"hits": 0, "items": []}),
+            ]
+        )
+        requests = []
+
+        def handler(request):
+            requests.append(request)
+            return next(responses)
+
+        client = Client(transport=MockTransport(handler))
+
+        # The retry's empty result reaches get_collection, which reports a 404.
+        with pytest.raises(HTTPException) as exc_info:
+            get_collection("C1234-PROVIDER", client)
+
+        assert exc_info.value.status_code == 404
+        assert len(requests) == 2
+        assert sleeps == [5]
+
+    def test_second_429_is_returned_with_retry_after(self, monkeypatch):
+        """When the retry also gets a 429, the caller gets a 429 with CMR's Retry-After."""
+        sleeps = []
+        monkeypatch.setattr("titiler.cmr.query.time.sleep", sleeps.append)
+        client = Client(
+            transport=MockTransport(
+                lambda request: Response(
+                    429, headers={"Retry-After": "10"}, json={"errors": ["busy"]}
+                )
+            )
+        )
+
+        with pytest.raises(HTTPException) as exc_info:
+            get_collection("C1234-PROVIDER", client)
+
+        assert exc_info.value.status_code == 429
+        assert exc_info.value.headers == {"Retry-After": "10"}
+        assert sleeps == [10]
+
     @pytest.mark.parametrize("error", [ConnectError, RemoteProtocolError])
     def test_get_granules_raises_on_connection_failure(self, error):
         """get_granules raises CMROutage when CMR cannot be reached."""

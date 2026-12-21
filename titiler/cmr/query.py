@@ -1,5 +1,6 @@
 """CMR granule and collection search functions."""
 
+import time
 from decimal import Decimal
 from typing import Any, Generator
 
@@ -33,6 +34,11 @@ from titiler.cmr.models import (
 CMR_GRANULE_SEARCH_API = "https://cmr.earthdata.nasa.gov/search"
 # The most granules CMR returns for one search request
 CMR_MAX_PAGE_SIZE = 2000
+
+# CMR's search proxy answers 429 with a Retry-After of 5 or 10 seconds when a lane
+# is full. A search waits at most this long before its one retry, so the request
+# still fits in the Lambda timeout.
+CMR_RETRY_AFTER_MAX_SECONDS = 10
 
 
 def _cmr_numbers(*values: float) -> str:
@@ -90,19 +96,25 @@ def _send_cmr_search(client: Client, request: Request) -> Response:
             not the request's.
         HTTPException: CMR answered with a 4xx. The status is kept, and the
             detail is CMR's error messages as plain text, or the body as is
-            when it does not carry CMR's messages.
+            when it does not carry CMR's messages. A 429 is retried once after
+            its Retry-After (at most CMR_RETRY_AFTER_MAX_SECONDS); a second 429
+            is raised with CMR's Retry-After header.
     """
-    try:
-        response = client.send(request)
-    except (ConnectTimeout, ReadTimeout, WriteTimeout) as e:
-        raise CMRQueryTimeout(
-            f"CMR search timed out after {client.timeout.read} seconds"
-            f" for {request.url}"
-        ) from e
-    except (NetworkError, RemoteProtocolError, DecodingError) as e:
-        raise CMROutage(
-            f"CMR search failed: {str(e) or type(e).__name__} for {request.url}"
-        ) from e
+    response = _send_once(client, request)
+
+    if response.status_code == 429:
+        # CMR's search proxy refused the request because a lane is full: wait as
+        # it asks, within limits, and try once more.
+        time.sleep(_retry_after_seconds(response))
+        response = _send_once(client, request)
+        if response.status_code == 429:
+            raise HTTPException(
+                429,
+                _cmr_error_detail(response),
+                headers={"Retry-After": response.headers["Retry-After"]}
+                if "Retry-After" in response.headers
+                else None,
+            )
 
     if response.is_success:
         return response
@@ -113,15 +125,46 @@ def _send_cmr_search(client: Client, request: Request) -> Response:
             f" for {request.url}"
         )
 
+    raise HTTPException(response.status_code, _cmr_error_detail(response))
+
+
+def _retry_after_seconds(response: Response) -> float:
+    """Seconds to wait before retrying a 429, from its Retry-After header.
+
+    A missing or non-numeric header (Retry-After may also be an HTTP date) and a
+    longer wait both give CMR_RETRY_AFTER_MAX_SECONDS.
+    """
+    try:
+        seconds = float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        return CMR_RETRY_AFTER_MAX_SECONDS
+    return min(max(seconds, 0), CMR_RETRY_AFTER_MAX_SECONDS)
+
+
+def _cmr_error_detail(response: Response) -> str:
+    """CMR's error messages as plain text, or the body as is without them."""
     try:
         errors = response.json()["errors"]
-        detail = (
+        return (
             "; ".join(errors) if isinstance(errors, list) and errors else response.text
         )
     except (ValueError, KeyError, TypeError):
-        detail = response.text
+        return response.text
 
-    raise HTTPException(response.status_code, detail)
+
+def _send_once(client: Client, request: Request) -> Response:
+    """Send a CMR search request once, mapping CMR-side transport failures."""
+    try:
+        return client.send(request)
+    except (ConnectTimeout, ReadTimeout, WriteTimeout) as e:
+        raise CMRQueryTimeout(
+            f"CMR search timed out after {client.timeout.read} seconds"
+            f" for {request.url}"
+        ) from e
+    except (NetworkError, RemoteProtocolError, DecodingError) as e:
+        raise CMROutage(
+            f"CMR search failed: {str(e) or type(e).__name__} for {request.url}"
+        ) from e
 
 
 def _parse_cmr_response[M: BaseModel](response: Response, model: type[M]) -> M:
