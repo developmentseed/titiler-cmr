@@ -97,6 +97,24 @@ def test_conformance_lists_the_classes_the_factories_declare(app):
     assert conforms_to == sorted(TITILER_CONFORMS_TO)
 
 
+def test_conformance_leaves_out_oas30_for_an_openapi_31_document(app):
+    """/api is OpenAPI 3.1, so the Common OpenAPI 3.0 class is not listed (#413)."""
+    assert app.get("/api").json()["openapi"].startswith("3.1")
+    conforms_to = app.get("/conformance").json()["conformsTo"]
+    assert (
+        "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30" not in conforms_to
+    )
+
+
+def test_landing_service_desc_keeps_the_openapi_30_media_type(app):
+    """Clients find /api by this exact type, as OGC API Common's A.24 test does (#413)."""
+    links = app.get("/").json()["links"]
+    service_desc = [link for link in links if link["rel"] == "service-desc"]
+    assert [link["type"] for link in service_desc] == [
+        "application/vnd.oai.openapi+json;version=3.0"
+    ]
+
+
 @pytest.mark.parametrize(
     "bbox",
     ["a,b,c,d", "1,2,3", "1,2,3,4,5", "1,2,3,nan", "1_0,0,20,10", "-100, 40, -90, 50"],

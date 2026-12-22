@@ -61,10 +61,11 @@ templates = Jinja2Templates(env=jinja2_env)
 settings = ApiSettings()
 earthdata_settings = EarthdataSettings()
 
+# conf/oas30 is left out: /api is OpenAPI 3.1, and no OGC API defines a 3.1
+# class yet (opengeospatial/ogcapi-common#208)
 TITILER_CONFORMS_TO = {
     "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/core",
     "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/landing-page",
-    "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/oas30",
     "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/html",
     "http://www.opengis.net/spec/ogcapi-common-1/1.0/conf/json",
 }
