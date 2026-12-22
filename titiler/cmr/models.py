@@ -511,6 +511,10 @@ def granules_to_feature_collection(
 # ---------------------------------------------------------------------------
 
 
+# Degrees per unit of a UMM horizontal resolution
+_DEGREES_PER_UNIT = {"decimal degrees": 1.0, "meters": 0.00001, "kilometers": 0.01}
+
+
 class GenericResolution(BaseModel):
     """A single horizontal resolution entry from UMM metadata."""
 
@@ -528,6 +532,9 @@ class HorizontalDataResolution(BaseModel):
 
     generic_resolutions: list[GenericResolution] | None = Field(
         None, alias="GenericResolutions"
+    )
+    gridded_resolutions: list[GenericResolution] | None = Field(
+        None, alias="GriddedResolutions"
     )
 
 
@@ -573,16 +580,18 @@ class Collection(BaseModel):
     def resolution_degrees(self) -> tuple[float | None, float | None]:
         """Return (x_res, y_res) in decimal degrees, or (None, None) if unavailable.
 
-        Meters are converted to degrees using the factor 0.00001 deg/m.
-        Returns (None, None) when any resolution component is unavailable.
-        Raises ValueError if a complete resolution uses unsupported units.
+        Reads GenericResolutions, or GriddedResolutions when there are none.
+        Meters and kilometers are converted to degrees using the factor
+        0.00001 deg/m. Returns (None, None) when any resolution component is
+        unavailable, or when the unit (such as "Not provided") cannot be
+        converted.
         """
         if not (
             (se := self.spatial_extent)
             and (hsd := se.horizontal_spatial_domain)
             and (rcs := hsd.resolution_and_coordinate_system)
             and (hdr := rcs.horizontal_data_resolution)
-            and (gr := hdr.generic_resolutions)
+            and (gr := hdr.generic_resolutions or hdr.gridded_resolutions)
         ):
             return (None, None)
 
@@ -593,11 +602,9 @@ class Collection(BaseModel):
         if unit is None or x_dimension is None or y_dimension is None:
             return (None, None)
 
-        units = unit.lower()
-        if units not in ("meters", "decimal degrees"):
-            raise ValueError(f"cannot convert coordinate units: {units}")
-
-        factor = 0.00001 if units == "meters" else 1
+        factor = _DEGREES_PER_UNIT.get(unit.lower())
+        if factor is None:
+            return (None, None)
         return (x_dimension * factor, y_dimension * factor)
 
 

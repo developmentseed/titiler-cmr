@@ -1,5 +1,7 @@
 """Tests for CMR Pydantic models."""
 
+import pytest
+
 from titiler.cmr.models import (
     ArchiveAndDistributionInfo,
     CollectionSearchResponse,
@@ -36,6 +38,54 @@ def test_collection_resolution_allows_partial_generic_resolution() -> None:
     )
 
     assert response.items[0].umm.resolution_degrees == (None, None)
+
+
+def _collection_with_resolution(resolutions_key: str, resolution: dict):
+    """A collection whose HorizontalDataResolution holds one *resolution*."""
+    return (
+        CollectionSearchResponse.model_validate(
+            {
+                "items": [
+                    {
+                        "umm": {
+                            "TemporalExtents": [],
+                            "SpatialExtent": {
+                                "HorizontalSpatialDomain": {
+                                    "ResolutionAndCoordinateSystem": {
+                                        "HorizontalDataResolution": {
+                                            resolutions_key: [resolution]
+                                        }
+                                    }
+                                }
+                            },
+                        }
+                    }
+                ]
+            }
+        )
+        .items[0]
+        .umm
+    )
+
+
+@pytest.mark.parametrize(
+    ("resolutions_key", "x", "y", "unit", "expected"),
+    [
+        ("GenericResolutions", 0.01, 0.01, "Decimal Degrees", (0.01, 0.01)),
+        ("GriddedResolutions", 0.01, 0.01, "Decimal Degrees", (0.01, 0.01)),
+        ("GenericResolutions", 1000, 500, "Meters", (0.01, 0.005)),
+        ("GenericResolutions", 2, 2, "Kilometers", (0.02, 0.02)),
+        ("GriddedResolutions", 2, 2, "Kilometers", (0.02, 0.02)),
+        ("GenericResolutions", 4, 4, "Not provided", (None, None)),
+    ],
+)
+def test_collection_resolution_degrees(resolutions_key, x, y, unit, expected) -> None:
+    """Both resolution lists are read, kilometers convert, other units are skipped (#308)."""
+    collection = _collection_with_resolution(
+        resolutions_key, {"XDimension": x, "YDimension": y, "Unit": unit}
+    )
+
+    assert collection.resolution_degrees == pytest.approx(expected)
 
 
 def test_granule_search_empty_bounding_box_is_none() -> None:
