@@ -22,7 +22,7 @@ repos:
         require_serial: true
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    rev: v2.5.0
     hooks:
       - id: mypy
         language_version: python
@@ -37,7 +37,7 @@ repos:
   # Installs hadolint's release binary, so the hook needs neither Docker nor a
   # system install.
   - repo: https://github.com/AleksaC/hadolint-py
-    rev: v2.15.1
+    rev: v2.17.0
     hooks:
       - id: hadolint
         exclude: \.dockerignore$
